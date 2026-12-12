@@ -7,7 +7,7 @@ const { randomUUID } = require("node:crypto");
 const nodemailer = require("nodemailer");
 
 const PORT = Number(process.env.PORT || 3000);
-const HOST = process.env.HOST || "127.0.0.1";
+const HOST = process.env.HOST || "0.0.0.0";
 const MAX_BODY_BYTES = 16 * 1024;
 const ORDERS_FILE = process.env.SHOPORA_ORDERS_FILE || path.join(__dirname, "data", "orders.jsonl");
 const SMTP_HOST = process.env.SMTP_HOST;
