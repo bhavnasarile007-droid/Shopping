@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#eaf6ff">
+  <title>jwelforyou — Jewellery for you</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="top-note">A little sparkle for you — <strong>free delivery on your first jewellery order</strong></div>
+
+  <header>
+    <div class="header-main">
+      <a class="brand" href="#" aria-label="jwelforyou home">jwelforyou<span>.</span></a>
+      <label class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
+        <input id="searchInput" type="search" placeholder="Search necklaces, earrings, rings..." aria-label="Search jewellery">
+      </label>
+      <div class="header-actions">
+        <button class="action" id="profileButton" aria-label="Your account">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c.5-3.6 3.2-5.5 7-5.5s6.5 1.9 7 5.5"></path></svg>
+          <span class="label">Account</span>
+        </button>
+        <button class="action" id="cartButton" aria-label="Shopping bag">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 8h14l-1 12H6L5 8Z"></path><path d="M9 9V6a3 3 0 0 1 6 0v3"></path></svg>
+          <span class="label">Bag</span><span class="cart-count" id="cartCount">0</span>
+        </button>
+      </div>
+    </div>
+    <nav class="category-nav" aria-label="Jewellery categories">
+      <button class="active" data-category="All">All jewellery</button>
+      <button data-category="Necklaces">Necklaces</button>
+      <button data-category="Earrings">Earrings</button>
+      <button data-category="Rings">Rings</button>
+      <button data-category="Bracelets">Bracelets</button>
+      <button data-category="Sets">Jewellery sets</button>
+      <button data-category="Anklets">Anklets</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" aria-label="Featured collection">
+      <div class="hero-copy">
+        <span class="eyebrow">The jewellery edit</span>
+        <h1>A little<br>more sparkle.</h1>
+        <p>Finishing touches for every day, and keepsakes for every special moment.</p>
+        <button class="primary-btn" id="shopNow">Explore jewellery
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+        </button>
+      </div>
+      <div class="hero-art">
+        <img src="https://images.unsplash.com/photo-1611652022419-a9419f74343d?auto=format&fit=crop&w=1100&q=85" alt="Delicate gold jewellery pieces">
+      </div>
+      <div class="hero-tag">Everyday sparkle<strong>From ₹199</strong></div>
+    </section>
+
+    <section class="benefits" aria-label="Shopping benefits">
+      <div class="benefit"><span class="benefit-icon">✦</span><span><strong>A little luxury, lovely prices</strong>Everyday-friendly finds</span></div>
+      <div class="benefit"><span class="benefit-icon">♡</span><span><strong>Styles for every moment</strong>Fresh designs every week</span></div>
+      <div class="benefit"><span class="benefit-icon">↺</span><span><strong>Easy returns</strong>Shop with peace of mind</span></div>
+    </section>
+
+    <section aria-labelledby="categoriesTitle">
+      <div class="section-heading">
+        <div><h2 id="categoriesTitle">Shop jewellery by type</h2><p>Find the finishing touch that feels like you.</p></div>
+        <button class="text-link" data-show-all>Shop all jewellery&nbsp; →</button>
+      </div>
+      <div class="category-grid">
+        <button class="category-card" data-category="Necklaces"><img src="https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=500&q=80" alt="Gold necklace"><span>Necklaces</span></button>
+        <button class="category-card" data-category="Earrings"><img src="https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?auto=format&fit=crop&w=500&q=80" alt="Statement earrings"><span>Earrings</span></button>
+        <button class="category-card" data-category="Rings"><img src="https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=500&q=80" alt="Gold rings"><span>Rings</span></button>
+        <button class="category-card" data-category="Bracelets"><img src="https://images.unsplash.com/photo-1611591437281-460bfbe1220a?auto=format&fit=crop&w=500&q=80" alt="Delicate bracelet"><span>Bracelets</span></button>
+        <button class="category-card" data-category="Sets"><img src="https://images.unsplash.com/photo-1617038220319-276d3cfab638?auto=format&fit=crop&w=500&q=80" alt="Coordinated jewellery set"><span>Jewellery sets</span></button>
+        <button class="category-card" data-category="Anklets"><img src="https://images.unsplash.com/photo-1630019852942-f89202989a59?auto=format&fit=crop&w=500&q=80" alt="Minimal gold anklet"><span>Anklets</span></button>
+      </div>
+    </section>
+
+    <section id="featured" aria-labelledby="featuredTitle">
+      <div class="section-heading">
+        <div><h2 id="featuredTitle">Today’s jewellery picks</h2><p>Beautiful details, made to be worn and loved.</p></div>
+        <button class="text-link" data-show-all>View all&nbsp; →</button>
+      </div>
+      <div class="products" id="productGrid" aria-live="polite"></div>
+    </section>
+
+    <section class="newsletter">
+      <div><h2>A little sparkle in your inbox</h2><p>New jewellery, lovely offers, and the occasional surprise.</p></div>
+      <form class="subscribe-form" id="subscribeForm">
+        <input type="email" placeholder="Your email address" aria-label="Your email address" required>
+        <button type="submit">Count me in</button>
+      </form>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <a class="footer-brand" href="#">jwelforyou.</a>
+      <span>Little details, lots of sparkle. © <span id="year"></span> jwelforyou</span>
+      <div class="footer-links"><a href="#featured">About us</a><a href="#featured">Help & support</a><a href="#featured">Returns</a><a href="#featured">Privacy</a></div>
+    </div>
+  </footer>
+
+  <dialog class="account-dialog" id="accountDialog" aria-labelledby="accountTitle">
+    <div class="account-content">
+      <div class="account-header">
+        <div>
+          <h2 id="accountTitle">Welcome back</h2>
+          <p class="account-subtitle" id="accountSubtitle">Sign in to your jwelforyou account.</p>
+        </div>
+        <button class="dialog-close" id="closeAccount" type="button" aria-label="Close account dialog">×</button>
+      </div>
+      <div id="authPane">
+        <div class="auth-tabs" role="tablist" aria-label="Account options">
+          <button type="button" id="signInTab" role="tab" aria-selected="true">Sign in</button>
+          <button type="button" id="signUpTab" role="tab" aria-selected="false">Create account</button>
+        </div>
+        <form class="account-form" id="accountForm">
+          <label id="nameField" hidden>
+            Your name
+            <input id="accountName" name="name" type="text" autocomplete="name" maxlength="60" placeholder="How should we address you?">
+          </label>
+          <label>
+            Email address
+            <input id="accountEmail" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com">
+          </label>
+          <label>
+            Password
+            <input id="accountPassword" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128" placeholder="At least 8 characters">
+          </label>
+          <p class="auth-error" id="accountError" role="alert" aria-live="polite"></p>
+          <button class="primary-btn account-submit" id="accountSubmit" type="submit">Sign in</button>
+        </form>
+        <p class="account-disclaimer">Demo account for this browser only. This page has no secure server or real account service; don’t use a password you use elsewhere.</p>
+      </div>
+      <div class="signed-in-panel" id="signedInPanel" hidden>
+        <p id="signedInMessage"></p>
+        <button class="sign-out-button" id="signOutButton" type="button">Sign out</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="account-dialog checkout-dialog" id="cartDialog" aria-labelledby="cartTitle">
+    <div class="checkout-content">
+      <div class="account-header">
+        <div>
+          <h2 id="cartTitle">Your bag</h2>
+          <p class="account-subtitle">Review your jewellery and enter delivery details.</p>
+        </div>
+        <button class="dialog-close" id="closeCart" type="button" aria-label="Close bag">×</button>
+      </div>
+      <div class="cart-lines" id="cartLines"></div>
+      <div class="cart-summary"><span>Total</span><span id="cartTotal">₹0</span></div>
+      <form class="account-form checkout-form" id="checkoutForm">
+        <div class="checkout-fields">
+          <label class="full-width">Full name
+            <input name="name" type="text" autocomplete="name" required minlength="2" maxlength="80" placeholder="Name for delivery">
+          </label>
+          <label>Phone number
+            <input name="phone" type="tel" autocomplete="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number" required maxlength="10" placeholder="10-digit mobile number">
+          </label>
+          <label>PIN code
+            <input name="pincode" type="text" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{6}" title="Enter a 6-digit PIN code" required maxlength="6" placeholder="6-digit PIN code">
+          </label>
+          <label class="full-width">Address
+            <textarea name="address" autocomplete="street-address" required minlength="10" maxlength="300" placeholder="House number, street, area"></textarea>
+          </label>
+          <label>City
+            <input name="city" type="text" autocomplete="address-level2" required minlength="2" maxlength="60" placeholder="City">
+          </label>
+          <label>State
+            <input name="state" type="text" autocomplete="address-level1" required minlength="2" maxlength="60" placeholder="State">
+          </label>
+        </div>
+        <div class="cod-choice"><strong>Payment: Cash on Delivery</strong>Pay in cash when your order arrives. No online payment option is available.</div>
+        <p class="checkout-note">Your delivery details are sent to the order server to process this order.</p>
+        <p class="checkout-message" id="checkoutMessage" role="alert" aria-live="polite"></p>
+        <button class="primary-btn account-submit" id="placeOrderButton" type="submit">Place order</button>
+      </form>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
