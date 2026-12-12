@@ -1,5 +1,5 @@
 "use strict";
-require ("dotenv").config();
+require("dotenv").config();
 const http = require("node:http");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -10,15 +10,18 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
 const MAX_BODY_BYTES = 16 * 1024;
 const ORDERS_FILE = process.env.SHOPORA_ORDERS_FILE || path.join(__dirname, "data", "orders.jsonl");
+const SUBSCRIBERS_FILE = path.join(__dirname, "data", "subscribers.jsonl");
 const SMTP_HOST = process.env.SMTP_HOST;
 const SMTP_PORT = Number(process.env.SMTP_PORT || 465);
 const SMTP_SECURE = (process.env.SMTP_SECURE || (SMTP_PORT === 465 ? "true" : "false")).toLowerCase() === "true";
 const SMTP_USER = process.env.SMTP_USER;
 const SMTP_PASS = process.env.SMTP_PASS ? process.env.SMTP_PASS.replace(/\s/g, "") : "";
 const ORDER_EMAIL_TO = process.env.ORDER_EMAIL_TO || "naruto.kuuunnnn@gmail.com";
+
 if (SMTP_HOST && SMTP_USER && SMTP_PASS && (!Number.isInteger(SMTP_PORT) || SMTP_PORT < 1 || SMTP_PORT > 65535)) {
   throw new Error("SMTP_PORT must be a whole number between 1 and 65535.");
 }
+
 const mailer = SMTP_HOST && SMTP_USER && SMTP_PASS
   ? nodemailer.createTransport({
       host: SMTP_HOST,
@@ -41,7 +44,19 @@ const PRODUCTS = new Map([
 
 const STATIC_ASSETS = new Map([
   ["/styles.css", { file: "styles.css", contentType: "text/css; charset=utf-8" }],
-  ["/app.js", { file: "app.js", contentType: "text/javascript; charset=utf-8" }]
+  ["/admin.css", { file: "admin.css", contentType: "text/css; charset=utf-8" }],
+  ["/app.js", { file: "app.js", contentType: "text/javascript; charset=utf-8" }],
+  ["/admin.js", { file: "admin.js", contentType: "text/javascript; charset=utf-8" }],
+  ["/firebase-client.js", { file: "firebase-client.js", contentType: "text/javascript; charset=utf-8" }],
+  ["/firebase-applet-config.json", { file: "firebase-applet-config.json", contentType: "application/json; charset=utf-8" }]
+]);
+
+const HTML_PAGES = new Map([
+  ["/", "index.html"],
+  ["/index.html", "index.html"],
+  ["/admin", "admin.html"],
+  ["/admin/", "admin.html"],
+  ["/admin.html", "admin.html"]
 ]);
 
 class HttpError extends Error {
@@ -63,6 +78,22 @@ function sendJson(response, status, value) {
   response.end(body);
 }
 
+async function sendHtmlFile(response, status, filename) {
+  const safePath = path.resolve(__dirname, filename);
+  if (!safePath.startsWith(__dirname + path.sep)) {
+    throw new HttpError(403, "Forbidden");
+  }
+  const page = await fs.readFile(safePath);
+  response.writeHead(status, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Content-Length": page.length,
+    "Cache-Control": "no-cache",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer"
+  });
+  response.end(page);
+}
+
 async function readJsonBody(request) {
   let size = 0;
   const chunks = [];
@@ -70,7 +101,7 @@ async function readJsonBody(request) {
   for await (const chunk of request) {
     size += chunk.length;
     if (size > MAX_BODY_BYTES) {
-      throw new HttpError(413, "Order details are too large.");
+      throw new HttpError(413, "Request payload is too large.");
     }
     chunks.push(chunk);
   }
@@ -132,34 +163,59 @@ function createOrder(payload) {
     throw new HttpError(400, "Choose at least one product to order.");
   }
 
-  const quantities = new Map();
+  const resolvedItems = new Map();
   for (const item of payload.items) {
     if (!item || typeof item !== "object" || Array.isArray(item)) {
       throw new HttpError(400, "An order item is invalid.");
     }
-    const product = PRODUCTS.get(item.id);
-    if (!product) {
-      throw new HttpError(400, "An order contains an unknown product.");
+    if (typeof item.id !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(item.id)) {
+      throw new HttpError(400, "An order item ID is invalid.");
     }
     if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 10) {
       throw new HttpError(400, "Each product quantity must be between 1 and 10.");
     }
 
-    const quantity = (quantities.get(item.id) || 0) + item.quantity;
-    if (quantity > 10) {
+    const staticProduct = PRODUCTS.get(item.id);
+    let name;
+    let unitPrice;
+    if (staticProduct) {
+      name = staticProduct.name;
+      unitPrice = staticProduct.price;
+    } else if (
+      typeof item.name === "string" &&
+      item.name.trim().length >= 1 &&
+      item.name.trim().length <= 80 &&
+      typeof item.unitPrice === "number" &&
+      Number.isFinite(item.unitPrice) &&
+      item.unitPrice > 0 &&
+      item.unitPrice <= 1000000
+    ) {
+      name = item.name.trim();
+      unitPrice = item.unitPrice;
+    } else {
+      throw new HttpError(400, "An order contains an unknown product.");
+    }
+
+    const existing = resolvedItems.get(item.id);
+    const nextQty = (existing ? existing.quantity : 0) + item.quantity;
+    if (nextQty > 10) {
       throw new HttpError(400, "You can order up to 10 of each product.");
     }
-    quantities.set(item.id, quantity);
+    resolvedItems.set(item.id, { id: item.id, name, unitPrice, quantity: nextQty });
   }
 
-  const items = Array.from(quantities, ([id, quantity]) => {
-    const product = PRODUCTS.get(id);
-    return { id, name: product.name, unitPrice: product.price, quantity };
-  });
+  const items = Array.from(resolvedItems.values());
   const total = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+  const orderId = typeof payload.orderId === "string" && /^[a-zA-Z0-9_-]{4,128}$/.test(payload.orderId)
+    ? payload.orderId
+    : randomUUID();
+  const orderNumber = typeof payload.orderNumber === "string" && /^[a-zA-Z0-9_-]{4,40}$/.test(payload.orderNumber)
+    ? payload.orderNumber
+    : orderId;
 
   return {
-    orderId: randomUUID(),
+    orderId,
+    orderNumber,
     createdAt: new Date().toISOString(),
     status: "placed",
     paymentMethod: "Cash on Delivery",
@@ -169,9 +225,9 @@ function createOrder(payload) {
   };
 }
 
-async function saveOrder(order) {
-  await fs.mkdir(path.dirname(ORDERS_FILE), { recursive: true });
-  await fs.appendFile(ORDERS_FILE, `${JSON.stringify(order)}\n`, {
+async function appendJsonLine(filePath, record) {
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  await fs.appendFile(filePath, `${JSON.stringify(record)}\n`, {
     encoding: "utf8",
     mode: 0o600,
     flag: "a"
@@ -190,6 +246,7 @@ async function sendOrderNotification(order) {
   const text = [
     "New jwelforyou Cash on Delivery order",
     "",
+    `Order Number: ${order.orderNumber}`,
     `Order ID: ${order.orderId}`,
     `Placed: ${order.createdAt}`,
     `Status: ${order.status}`,
@@ -212,7 +269,7 @@ async function sendOrderNotification(order) {
   await mailer.sendMail({
     from: SMTP_USER,
     to: ORDER_EMAIL_TO,
-    subject: `jwelforyou order ${order.orderId}`,
+    subject: `jwelforyou order ${order.orderNumber}`,
     text
   });
 }
@@ -238,7 +295,7 @@ const server = http.createServer(async (request, response) => {
         throw new HttpError(415, "Send order details as JSON.");
       }
       const order = createOrder(await readJsonBody(request));
-      await saveOrder(order);
+      await appendJsonLine(ORDERS_FILE, order);
       let emailSent = false;
       try {
         await sendOrderNotification(order);
@@ -250,6 +307,7 @@ const server = http.createServer(async (request, response) => {
       }
       sendJson(response, 201, {
         orderId: order.orderId,
+        orderNumber: order.orderNumber,
         status: order.status,
         paymentMethod: "Cash on Delivery",
         total: order.total,
@@ -266,10 +324,48 @@ const server = http.createServer(async (request, response) => {
     return;
   }
 
+  if (requestUrl.pathname === "/api/subscribers") {
+    if (request.method !== "POST") {
+      response.setHeader("Allow", "POST");
+      sendJson(response, 405, { error: "Use POST to subscribe." });
+      return;
+    }
+
+    try {
+      const contentType = request.headers["content-type"] || "";
+      if (!contentType.toLowerCase().startsWith("application/json")) {
+        throw new HttpError(415, "Send subscriber details as JSON.");
+      }
+      const payload = await readJsonBody(request);
+      const email = readText(payload?.email, "Email address", 3, 254).toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new HttpError(400, "Enter a valid email address.");
+      }
+      await appendJsonLine(SUBSCRIBERS_FILE, {
+        email,
+        subscribedAt: new Date().toISOString()
+      });
+      sendJson(response, 201, { subscribed: true });
+    } catch (error) {
+      if (error instanceof HttpError) {
+        sendJson(response, error.status, { error: error.message });
+      } else {
+        console.error("Could not save subscriber:", error);
+        sendJson(response, 500, { error: "Could not save subscription." });
+      }
+    }
+    return;
+  }
+
   const asset = STATIC_ASSETS.get(requestUrl.pathname);
   if (asset && request.method === "GET") {
     try {
-      const content = await fs.readFile(path.join(__dirname, asset.file));
+      const safePath = path.resolve(__dirname, asset.file);
+      if (!safePath.startsWith(__dirname + path.sep)) {
+        sendJson(response, 403, { error: "Forbidden." });
+        return;
+      }
+      const content = await fs.readFile(safePath);
       response.writeHead(200, {
         "Content-Type": asset.contentType,
         "Content-Length": content.length,
@@ -284,25 +380,28 @@ const server = http.createServer(async (request, response) => {
     return;
   }
 
-  if ((requestUrl.pathname === "/" || requestUrl.pathname === "/index.html") && request.method === "GET") {
+  const pageFile = HTML_PAGES.get(requestUrl.pathname);
+  if (pageFile && request.method === "GET") {
     try {
-      const page = await fs.readFile(path.join(__dirname, "index.html"));
-      response.writeHead(200, {
-        "Content-Type": "text/html; charset=utf-8",
-        "Content-Length": page.length,
-        "Cache-Control": "no-cache",
-        "X-Content-Type-Options": "nosniff",
-        "Referrer-Policy": "no-referrer"
-      });
-      response.end(page);
+      await sendHtmlFile(response, 200, pageFile);
     } catch (error) {
-      console.error("Could not serve the storefront:", error);
-      sendJson(response, 500, { error: "The storefront could not be loaded." });
+      console.error(`Could not serve ${pageFile}:`, error);
+      sendJson(response, 500, { error: "The page could not be loaded." });
     }
     return;
   }
 
-  sendJson(response, 404, { error: "Not found." });
+  if (requestUrl.pathname.startsWith("/api/") || request.method !== "GET") {
+    sendJson(response, 404, { error: "Not found." });
+    return;
+  }
+
+  try {
+    await sendHtmlFile(response, 404, "404.html");
+  } catch (error) {
+    console.error("Could not serve custom 404 page:", error);
+    sendJson(response, 404, { error: "Page not found." });
+  }
 });
 
 server.on("error", error => {

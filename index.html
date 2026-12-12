@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#eaf6ff">
   <title>jwelforyou — Jewellery for you</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <div class="top-note">A little sparkle for you — <strong>free delivery on your first jewellery order</strong></div>
+  <div class="top-note" id="topNoteBanner">A little sparkle for you — <strong>free delivery on your first jewellery order</strong></div>
 
   <header>
     <div class="header-main">
@@ -97,7 +97,7 @@
     <div class="footer-inner">
       <a class="footer-brand" href="#">jwelforyou.</a>
       <span>Little details, lots of sparkle. © <span id="year"></span> jwelforyou</span>
-      <div class="footer-links"><a href="#featured">About us</a><a href="#featured">Help & support</a><a href="#featured">Returns</a><a href="#featured">Privacy</a></div>
+      <div class="footer-links"><a href="#featured">Collections</a><a href="#featured">Returns</a><a href="/admin">Admin panel</a></div>
     </div>
   </footer>
 
@@ -105,37 +105,34 @@
     <div class="account-content">
       <div class="account-header">
         <div>
-          <h2 id="accountTitle">Welcome back</h2>
-          <p class="account-subtitle" id="accountSubtitle">Sign in to your jwelforyou account.</p>
+          <h2 id="accountTitle">Your account</h2>
+          <p class="account-subtitle" id="accountSubtitle">Sign in with Google to place orders and track your jewellery.</p>
         </div>
         <button class="dialog-close" id="closeAccount" type="button" aria-label="Close account dialog">×</button>
       </div>
       <div id="authPane">
-        <div class="auth-tabs" role="tablist" aria-label="Account options">
-          <button type="button" id="signInTab" role="tab" aria-selected="true">Sign in</button>
-          <button type="button" id="signUpTab" role="tab" aria-selected="false">Create account</button>
-        </div>
-        <form class="account-form" id="accountForm">
-          <label id="nameField" hidden>
-            Your name
-            <input id="accountName" name="name" type="text" autocomplete="name" maxlength="60" placeholder="How should we address you?">
-          </label>
-          <label>
-            Email address
-            <input id="accountEmail" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com">
-          </label>
-          <label>
-            Password
-            <input id="accountPassword" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128" placeholder="At least 8 characters">
-          </label>
-          <p class="auth-error" id="accountError" role="alert" aria-live="polite"></p>
-          <button class="primary-btn account-submit" id="accountSubmit" type="submit">Sign in</button>
-        </form>
-        <p class="account-disclaimer">Demo account for this browser only. This page has no secure server or real account service; don’t use a password you use elsewhere.</p>
+        <button class="google-signin-btn" id="googleSignInBtn" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/>
+            <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1C3.3 21.4 7.4 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.3 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.3C.5 8.2 0 10 0 12s.5 3.8 1.3 5.4l4-3.1z"/>
+            <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.4 0 3.3 2.6 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/>
+          </svg>
+          <span>Continue with Google</span>
+        </button>
+        <p class="auth-error" id="accountError" role="alert" aria-live="polite" style="margin-top: 12px;"></p>
+        <p class="account-disclaimer">Sign in with your Google account to save your delivery orders and track fulfillment status.</p>
       </div>
       <div class="signed-in-panel" id="signedInPanel" hidden>
         <p id="signedInMessage"></p>
-        <button class="sign-out-button" id="signOutButton" type="button">Sign out</button>
+        <div class="account-actions-row">
+          <a class="primary-btn" id="openAdminConsoleLink" href="/admin" hidden>Open admin console</a>
+          <button class="sign-out-button" id="signOutButton" type="button">Sign out</button>
+        </div>
+        <div class="my-orders-section">
+          <h3>Your orders</h3>
+          <div class="my-orders-list" id="myOrdersList"></div>
+        </div>
       </div>
     </div>
   </dialog>
@@ -151,6 +148,10 @@
       </div>
       <div class="cart-lines" id="cartLines"></div>
       <div class="cart-summary"><span>Total</span><span id="cartTotal">₹0</span></div>
+      <div class="checkout-auth-box" id="checkoutAuthBox" hidden>
+        <p>Sign in with your Google account to confirm your Cash on Delivery order and track its status.</p>
+        <button class="google-signin-btn" id="checkoutSignInBtn" type="button">Sign in with Google</button>
+      </div>
       <form class="account-form checkout-form" id="checkoutForm">
         <div class="checkout-fields">
           <label class="full-width">Full name
@@ -172,8 +173,8 @@
             <input name="state" type="text" autocomplete="address-level1" required minlength="2" maxlength="60" placeholder="State">
           </label>
         </div>
-        <div class="cod-choice"><strong>Payment: Cash on Delivery</strong>Pay in cash when your order arrives. No online payment option is available.</div>
-        <p class="checkout-note">Your delivery details are sent to the order server to process this order.</p>
+        <div class="cod-choice" id="codChoiceBox"><strong>Payment: Cash on Delivery</strong>Pay in cash when your order arrives.</div>
+        <p class="checkout-note">Your order is saved securely in the store database and queued for delivery.</p>
         <p class="checkout-message" id="checkoutMessage" role="alert" aria-live="polite"></p>
         <button class="primary-btn account-submit" id="placeOrderButton" type="submit">Place order</button>
       </form>
@@ -182,6 +183,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js" defer></script>
+  <script type="module" src="/app.js"></script>
 </body>
 </html>

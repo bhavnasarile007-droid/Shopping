@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#eaf6ff">
+  <title>Admin Console — jwelforyou</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body class="admin-body">
+  <section class="admin-gate" id="adminGate">
+    <div class="admin-gate-card">
+      <a class="brand" href="/">jwelforyou<span>.</span></a>
+      <h1 id="gateTitle">Loading console...</h1>
+      <p id="gateMessage">Checking your administrator session and database connection.</p>
+      <div class="admin-gate-actions" id="gateActions"></div>
+    </div>
+  </section>
+
+  <div class="admin-shell" id="adminShell" hidden>
+    <aside class="admin-sidebar" id="adminSidebar" aria-label="Admin navigation">
+      <div class="admin-sidebar-brand">
+        <a class="brand" href="/">jwelforyou<span>.</span></a>
+        <span class="admin-sidebar-subtitle">Store Administration</span>
+      </div>
+
+      <nav class="admin-nav">
+        <button class="admin-nav-btn active" type="button" data-tab="overview">
+          <span>Overview</span>
+        </button>
+        <button class="admin-nav-btn" type="button" data-tab="orders">
+          <span>Orders</span>
+          <span class="admin-nav-count" id="navOrdersCount">0</span>
+        </button>
+        <button class="admin-nav-btn" type="button" data-tab="inventory">
+          <span>Inventory</span>
+          <span class="admin-nav-count" id="navProductsCount">0</span>
+        </button>
+        <button class="admin-nav-btn" type="button" data-tab="users">
+          <span>Users &amp; Roles</span>
+          <span class="admin-nav-count" id="navUsersCount">0</span>
+        </button>
+        <button class="admin-nav-btn" type="button" data-tab="settings">
+          <span>Newsletter &amp; Settings</span>
+          <span class="admin-nav-count" id="navSubsCount">0</span>
+        </button>
+      </nav>
+
+      <div class="admin-sidebar-footer">
+        <a class="admin-sidebar-link" href="/">← View storefront</a>
+        <button class="admin-nav-btn" id="adminSignOutBtn" type="button">Sign out</button>
+      </div>
+    </aside>
+
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="admin-topbar-left">
+          <button class="admin-menu-toggle" id="sidebarToggle" type="button" aria-label="Toggle navigation">☰</button>
+          <div>
+            <div class="admin-breadcrumb" id="adminBreadcrumb">Admin / Overview</div>
+            <h1 id="adminPageTitle">Store Overview</h1>
+          </div>
+        </div>
+        <div class="admin-topbar-right">
+          <div class="admin-user-meta">
+            <strong id="adminUserName">Administrator</strong>
+            <span id="adminUserEmail"></span>
+          </div>
+          <button class="primary-btn" id="refreshAllBtn" type="button">Refresh data</button>
+        </div>
+      </header>
+
+      <main class="admin-workspace">
+        <!-- Overview Tab -->
+        <section class="admin-tab-panel" id="tab-overview">
+          <div class="kpi-grid">
+            <article class="kpi-card">
+              <div class="kpi-label">Gross Revenue (Active)</div>
+              <div class="kpi-value" id="kpiRevenue">₹0</div>
+              <div class="kpi-sub" id="kpiRevenueSub">Excludes cancelled orders</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">Pending &amp; Active Orders</div>
+              <div class="kpi-value" id="kpiActiveOrders">0</div>
+              <div class="kpi-sub" id="kpiOrdersSub">0 total orders</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">Low-Stock Alerts</div>
+              <div class="kpi-value" id="kpiLowStock">0</div>
+              <div class="kpi-sub" id="kpiStockSub">0 catalog items</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label">Registered Customers</div>
+              <div class="kpi-value" id="kpiUsers">0</div>
+              <div class="kpi-sub" id="kpiSubscribersSub">0 newsletter subscribers</div>
+            </article>
+          </div>
+
+          <div class="admin-split" style="margin-top: 20px;">
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2>Recent Orders</h2>
+                  <p>Latest Cash on Delivery orders submitted from the storefront.</p>
+                </div>
+                <button class="btn-xs" type="button" data-jump-tab="orders">Manage all orders</button>
+              </div>
+              <div class="table-wrap" id="overviewOrdersWrap"></div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2>Inventory Watchlist</h2>
+                  <p>Items below your low-stock threshold or hidden from catalog.</p>
+                </div>
+                <button class="btn-xs" type="button" id="seedDefaultsOverviewBtn">Seed 8 defaults</button>
+              </div>
+              <div id="overviewStockWrap"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Orders Tab -->
+        <section class="admin-tab-panel" id="tab-orders" hidden>
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h2>Orders Administration</h2>
+                <p>Review delivery details, update fulfillment progress, and reconcile inventory.</p>
+              </div>
+              <button class="btn-xs" id="exportOrdersCsvBtn" type="button">Export CSV</button>
+            </div>
+            <div class="panel-toolbar">
+              <div class="segmented-bar" id="orderStatusFilters" role="tablist" aria-label="Filter orders by status">
+                <button class="active" type="button" data-status="All">All</button>
+                <button type="button" data-status="placed">Placed</button>
+                <button type="button" data-status="confirmed">Confirmed</button>
+                <button type="button" data-status="shipped">Shipped</button>
+                <button type="button" data-status="delivered">Delivered</button>
+                <button type="button" data-status="cancelled">Cancelled</button>
+              </div>
+              <div class="toolbar-group">
+                <input class="admin-input" id="orderSearchInput" type="search" placeholder="Search order #, name, phone, city...">
+              </div>
+            </div>
+            <div class="table-wrap" id="ordersTableWrap"></div>
+          </div>
+        </section>
+
+        <!-- Inventory Tab -->
+        <section class="admin-tab-panel" id="tab-inventory" hidden>
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h2>Inventory &amp; Catalog</h2>
+                <p>Add new jewellery pieces, adjust stock quantities, pricing, and visibility.</p>
+              </div>
+              <div class="toolbar-group">
+                <button class="btn-xs" id="seedDefaultsBtn" type="button">Seed default 8 items</button>
+                <button class="primary-btn" id="openNewProductBtn" type="button">Add product</button>
+              </div>
+            </div>
+            <div class="panel-toolbar">
+              <div class="toolbar-group">
+                <select class="admin-select" id="inventoryCategoryFilter" aria-label="Filter by category">
+                  <option value="All">All categories</option>
+                  <option value="Necklaces">Necklaces</option>
+                  <option value="Earrings">Earrings</option>
+                  <option value="Rings">Rings</option>
+                  <option value="Bracelets">Bracelets</option>
+                  <option value="Sets">Sets</option>
+                  <option value="Anklets">Anklets</option>
+                </select>
+                <select class="admin-select" id="inventoryStockFilter" aria-label="Filter by stock state">
+                  <option value="All">All stock states</option>
+                  <option value="in">In stock</option>
+                  <option value="low">Low stock</option>
+                  <option value="out">Out of stock</option>
+                  <option value="hidden">Hidden</option>
+                </select>
+              </div>
+              <input class="admin-input" id="inventorySearchInput" type="search" placeholder="Search name, SKU, or ID...">
+            </div>
+            <div class="table-wrap" id="inventoryTableWrap"></div>
+          </div>
+        </section>
+
+        <!-- Users & Roles Tab -->
+        <section class="admin-tab-panel" id="tab-users" hidden>
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h2>Users &amp; Role Access</h2>
+                <p>Manage registered accounts, grant or revoke admin access, and suspend abusive accounts.</p>
+              </div>
+            </div>
+            <div class="panel-toolbar">
+              <div class="toolbar-group">
+                <select class="admin-select" id="userRoleFilter" aria-label="Filter by role">
+                  <option value="All">All roles</option>
+                  <option value="admin">Admins</option>
+                  <option value="customer">Customers</option>
+                </select>
+                <select class="admin-select" id="userStatusFilter" aria-label="Filter by status">
+                  <option value="All">All statuses</option>
+                  <option value="active">Active</option>
+                  <option value="suspended">Suspended</option>
+                </select>
+              </div>
+              <input class="admin-input" id="userSearchInput" type="search" placeholder="Search by name or email...">
+            </div>
+            <div class="table-wrap" id="usersTableWrap"></div>
+          </div>
+        </section>
+
+        <!-- Newsletter & Settings Tab -->
+        <section class="admin-tab-panel" id="tab-settings" hidden>
+          <div class="settings-grid">
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2>Storefront Settings</h2>
+                  <p>Updates the live storefront banner, checkout rules, and alert thresholds.</p>
+                </div>
+              </div>
+              <form class="settings-form" id="storeSettingsForm">
+                <label>
+                  Top announcement banner
+                  <input class="admin-input" name="announcementText" type="text" required maxlength="160">
+                </label>
+                <label>
+                  Delivery badge text
+                  <input class="admin-input" name="freeDeliveryNote" type="text" required maxlength="100">
+                </label>
+                <label>
+                  Low-stock alert threshold
+                  <input class="admin-input" name="lowStockThreshold" type="number" min="0" max="1000" required>
+                </label>
+                <label>
+                  Support contact email
+                  <input class="admin-input" name="supportEmail" type="email" required maxlength="254">
+                </label>
+                <label class="checkbox-row">
+                  <input name="codEnabled" type="checkbox">
+                  <span>Enable Cash on Delivery checkout</span>
+                </label>
+                <div class="modal-actions" style="justify-content: flex-start;">
+                  <button class="primary-btn" id="saveSettingsBtn" type="submit">Save settings</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-header">
+                <div>
+                  <h2>Newsletter Subscribers</h2>
+                  <p>Verified subscribers stored in Firestore.</p>
+                </div>
+                <button class="btn-xs" id="exportSubscribersCsvBtn" type="button">Export CSV</button>
+              </div>
+              <div class="table-wrap" id="subscribersTableWrap"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Order Details Dialog -->
+  <dialog class="account-dialog dialog-wide" id="orderDetailDialog" aria-labelledby="orderDetailTitle">
+    <div class="checkout-content">
+      <div class="account-header">
+        <div>
+          <h2 id="orderDetailTitle">Order Details</h2>
+          <p class="account-subtitle" id="orderDetailSubtitle"></p>
+        </div>
+        <button class="dialog-close" id="closeOrderDetail" type="button" aria-label="Close order details">×</button>
+      </div>
+      <div class="order-meta-grid" id="orderMetaGrid"></div>
+      <div class="cart-lines" id="orderDetailItems"></div>
+      <div class="cart-summary">
+        <span>Order Total</span>
+        <span id="orderDetailTotal">₹0</span>
+      </div>
+      <form class="account-form" id="orderUpdateForm">
+        <div class="checkout-fields">
+          <label>
+            Fulfillment status
+            <select class="admin-select" id="orderStatusSelect" name="status" required>
+              <option value="placed">Placed</option>
+              <option value="confirmed">Confirmed</option>
+              <option value="shipped">Shipped</option>
+              <option value="delivered">Delivered</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </label>
+          <label>
+            Inventory reconciliation
+            <input class="admin-input" id="orderStockState" type="text" readonly>
+          </label>
+          <label class="full-width">
+            Internal fulfillment notes
+            <textarea class="admin-textarea" id="orderNotesInput" name="notes" maxlength="300" placeholder="Courier tracking number, packing notes..."></textarea>
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-xs danger" id="deleteOrderBtn" type="button">Delete order</button>
+          <button class="btn-xs" id="deductStockBtn" type="button">Confirm &amp; deduct stock</button>
+          <button class="primary-btn" id="saveOrderBtn" type="submit">Save update</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Add / Edit Product Dialog -->
+  <dialog class="account-dialog dialog-wide" id="productDialog" aria-labelledby="productDialogTitle">
+    <div class="checkout-content">
+      <div class="account-header">
+        <div>
+          <h2 id="productDialogTitle">Add Product</h2>
+          <p class="account-subtitle">Manage jewellery catalog details and inventory stock.</p>
+        </div>
+        <button class="dialog-close" id="closeProductDialog" type="button" aria-label="Close product editor">×</button>
+      </div>
+      <form class="account-form" id="productForm">
+        <div class="checkout-fields">
+          <label>
+            Product name
+            <input id="prodName" name="name" type="text" required minlength="2" maxlength="80" placeholder="e.g. Kundan Chandbali Earrings">
+          </label>
+          <label>
+            Product ID (slug)
+            <input id="prodId" name="id" type="text" required pattern="[a-zA-Z0-9_\-]+" maxlength="128" placeholder="kundan-chandbali">
+          </label>
+          <label>
+            Category
+            <select class="admin-select" id="prodCategory" name="category" required>
+              <option value="Necklaces">Necklaces</option>
+              <option value="Earrings">Earrings</option>
+              <option value="Rings">Rings</option>
+              <option value="Bracelets">Bracelets</option>
+              <option value="Sets">Sets</option>
+              <option value="Anklets">Anklets</option>
+            </select>
+          </label>
+          <label>
+            SKU
+            <input id="prodSku" name="sku" type="text" required maxlength="40" placeholder="JWL-CHN-009">
+          </label>
+          <label>
+            Selling price (₹)
+            <input id="prodPrice" name="price" type="number" min="1" max="1000000" required>
+          </label>
+          <label>
+            Original MRP (₹)
+            <input id="prodOldPrice" name="oldPrice" type="number" min="1" max="2000000" required>
+          </label>
+          <label>
+            Stock units
+            <input id="prodStock" name="stock" type="number" min="0" max="100000" required>
+          </label>
+          <label>
+            Rating
+            <input id="prodRating" name="rating" type="text" required maxlength="8" value="4.8">
+          </label>
+          <label>
+            Badge (optional)
+            <input id="prodBadge" name="badge" type="text" maxlength="32" placeholder="Bestseller, New, Loved">
+          </label>
+          <label class="checkbox-row" style="align-self: end; height: 42px;">
+            <input id="prodActive" name="active" type="checkbox" checked>
+            <span>Visible on storefront</span>
+          </label>
+          <label class="full-width">
+            Image URL or Unsplash photo ID
+            <input id="prodImage" name="image" type="text" required maxlength="500" placeholder="photo-1617038220319-276d3cfab638 or https://...">
+            <div class="image-presets">
+              <button class="image-preset-btn" type="button" data-preset-img="photo-1617038220319-276d3cfab638">Kundan Set</button>
+              <button class="image-preset-btn" type="button" data-preset-img="photo-1535632066927-ab7c9ab60908">Earrings</button>
+              <button class="image-preset-btn" type="button" data-preset-img="photo-1599643478518-a784e5dc4c8f">Necklace</button>
+              <button class="image-preset-btn" type="button" data-preset-img="photo-1605100804763-247f67b3557e">Ring</button>
+              <button class="image-preset-btn" type="button" data-preset-img="photo-1611591437281-460bfbe1220a">Bracelet</button>
+              <button class="image-preset-btn" type="button" data-preset-img="photo-1630019852942-f89202989a59">Hoops</button>
+            </div>
+          </label>
+        </div>
+        <p class="auth-error" id="productFormError" role="alert"></p>
+        <div class="modal-actions">
+          <button class="secondary-btn" id="cancelProductBtn" type="button">Cancel</button>
+          <button class="primary-btn" id="saveProductBtn" type="submit">Save product</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Confirmation Dialog (replaces window.confirm) -->
+  <dialog class="account-dialog" id="confirmDialog" aria-labelledby="confirmTitle">
+    <div class="account-content">
+      <div class="account-header">
+        <div>
+          <h2 id="confirmTitle">Confirm action</h2>
+          <p class="account-subtitle" id="confirmMessage"></p>
+        </div>
+        <button class="dialog-close" id="closeConfirmDialog" type="button" aria-label="Close confirmation">×</button>
+      </div>
+      <div class="modal-actions">
+        <button class="secondary-btn" id="confirmCancelBtn" type="button">Cancel</button>
+        <button class="primary-btn" id="confirmProceedBtn" type="button">Confirm</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/admin.js"></script>
+</body>
+</html>

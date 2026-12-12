@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#eaf6ff">
+  <title>Page not found — jwelforyou</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="top-note">A little sparkle for you — <strong>free delivery on your first jewellery order</strong></div>
+
+  <header>
+    <div class="header-main">
+      <a class="brand" href="/" aria-label="jwelforyou home">jwelforyou<span>.</span></a>
+      <form class="search" action="/" method="get">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
+        <input name="q" type="search" placeholder="Search necklaces, earrings, rings..." aria-label="Search jewellery">
+      </form>
+      <div class="header-actions">
+        <a class="action" href="/#featured">Shop collection</a>
+        <a class="action" href="/admin">Admin</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="notfound-shell">
+    <section class="notfound-card" aria-labelledby="notfoundTitle">
+      <div class="notfound-visual" aria-hidden="true">
+        <svg viewBox="0 0 180 180" fill="none">
+          <circle cx="90" cy="90" r="78" fill="#edf7ff" stroke="#d5eaf7" stroke-width="1.5"></circle>
+          <path d="M90 36L106 54L90 66L74 54L90 36Z" fill="#cdeaff" stroke="#438fc4" stroke-width="2" stroke-linejoin="round"></path>
+          <path d="M74 54L106 54" stroke="#438fc4" stroke-width="1.6"></path>
+          <circle cx="90" cy="106" r="38" stroke="#72b8e6" stroke-width="6"></circle>
+          <circle cx="90" cy="106" r="31" stroke="#438fc4" stroke-width="1.5" stroke-dasharray="4 4"></circle>
+          <path d="M52 44L54 50L60 52L54 54L52 60L50 54L44 52L50 50L52 44Z" fill="#72b8e6"></path>
+          <path d="M132 58L133.5 62L137.5 63.5L133.5 65L132 69L130.5 65L126.5 63.5L130.5 62L132 58Z" fill="#438fc4"></path>
+        </svg>
+      </div>
+      <div class="notfound-copy">
+        <span class="eyebrow">Error 404</span>
+        <h1 id="notfoundTitle">This piece isn’t in our showcase.</h1>
+        <p class="notfound-text">
+          The page you looked for (<code id="missingPath">/</code>) may have been moved, renamed, or tucked away.
+          Explore today’s jewellery edit or return to the storefront.
+        </p>
+        <div class="notfound-actions">
+          <a class="primary-btn" href="/">
+            Back to storefront
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
+          </a>
+          <a class="secondary-btn" href="/#featured">Browse today’s picks</a>
+          <a class="secondary-btn" href="/admin">Admin console</a>
+        </div>
+        <div class="notfound-links">
+          <span>Popular categories:</span>
+          <a href="/?category=Necklaces">Necklaces</a>
+          <span aria-hidden="true">·</span>
+          <a href="/?category=Earrings">Earrings</a>
+          <span aria-hidden="true">·</span>
+          <a href="/?category=Rings">Rings</a>
+          <span aria-hidden="true">·</span>
+          <a href="/?category=Sets">Jewellery sets</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <a class="footer-brand" href="/">jwelforyou.</a>
+      <span>Little details, lots of sparkle. © <span id="year"></span> jwelforyou</span>
+      <div class="footer-links">
+        <a href="/">Storefront</a>
+        <a href="/#featured">Collections</a>
+        <a href="/admin">Admin panel</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    document.getElementById("year").textContent = new Date().getFullYear();
+    document.getElementById("missingPath").textContent = window.location.pathname;
+  </script>
+</body>
+</html>

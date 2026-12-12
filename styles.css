@@ -606,3 +606,222 @@
       .checkout-fields { grid-template-columns: 1fr; }
       .checkout-fields .full-width { grid-column: auto; }
     }
+
+    .secondary-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 18px;
+      border: 1px solid #c9e2f5;
+      border-radius: 7px;
+      background: #fff;
+      color: var(--blue-dark);
+      font-size: 13px;
+      font-weight: 700;
+      transition: background .2s, border-color .2s;
+    }
+
+    .secondary-btn:hover {
+      background: var(--soft-blue);
+      border-color: var(--blue);
+    }
+
+    .stock-note {
+      display: block;
+      margin-top: 6px;
+      color: #a15c00;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .stock-note.out {
+      color: #b42345;
+    }
+
+    .add-to-bag:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+      background: #f5f8fb;
+      color: var(--muted);
+    }
+
+    .google-signin-btn {
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 12px 18px;
+      border: 1px solid #d5e5f2;
+      border-radius: 8px;
+      background: #fff;
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 700;
+      transition: background .18s, box-shadow .18s;
+    }
+
+    .google-signin-btn:hover {
+      background: #f8fbfe;
+      box-shadow: 0 4px 12px rgba(35, 75, 102, 0.08);
+    }
+
+    .checkout-auth-box {
+      padding: 16px;
+      border: 1px solid #d5eaf7;
+      border-radius: 9px;
+      background: #f4faff;
+      display: grid;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .checkout-auth-box p {
+      margin: 0;
+      color: #4b4352;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .account-actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .my-orders-section {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+    }
+
+    .my-orders-section h3 {
+      margin: 0 0 12px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 18px;
+      font-weight: 500;
+    }
+
+    .my-orders-list {
+      display: grid;
+      gap: 10px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+
+    .my-order-card {
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fbfdff;
+      font-size: 12px;
+    }
+
+    .my-order-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .my-order-meta {
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .my-order-cancel {
+      margin-top: 8px;
+      padding: 5px 10px;
+      border: 1px solid #f4ccd5;
+      border-radius: 5px;
+      background: #fff;
+      color: #b42345;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .notfound-shell {
+      max-width: 960px;
+      margin: 28px auto 0;
+      padding: 24px;
+    }
+
+    .notfound-card {
+      padding: 46px 40px;
+      display: grid;
+      grid-template-columns: 200px minmax(0, 1fr);
+      align-items: center;
+      gap: 36px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: linear-gradient(125deg, #f4faff 0%, #ffffff 60%);
+    }
+
+    .notfound-visual svg {
+      width: 180px;
+      height: 180px;
+      display: block;
+      margin: auto;
+    }
+
+    .notfound-copy h1 {
+      margin: 12px 0 12px;
+      font-size: clamp(28px, 3.6vw, 40px);
+    }
+
+    .notfound-text {
+      margin: 0 0 22px;
+      color: #625a69;
+      font-size: 14px;
+      line-height: 1.65;
+    }
+
+    .notfound-text code {
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--soft-blue);
+      color: var(--blue-dark);
+      font-size: 13px;
+    }
+
+    .notfound-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .notfound-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .notfound-links a {
+      color: var(--blue-dark);
+      font-weight: 600;
+    }
+
+    .notfound-links a:hover {
+      text-decoration: underline;
+    }
+
+    @media (max-width: 700px) {
+      .notfound-card {
+        grid-template-columns: 1fr;
+        padding: 30px 22px;
+        text-align: center;
+      }
+      .notfound-actions,
+      .notfound-links {
+        justify-content: center;
+      }
+    }
+
