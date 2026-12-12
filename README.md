@@ -23,3 +23,4 @@ Customers can add jewellery to the bag, enter a delivery name, Indian mobile num
 Orders are appended to `data/orders.jsonl` on the server machine and emailed to the configured recipient with the order ID, customer name, phone, full delivery address, products, quantities, prices, total, and payment method. Each order contains personal delivery information; keep the file and email private. Orders are still saved if email delivery fails, and the server logs the notification error.
 
 The server binds to `127.0.0.1` by default, so it is only available on the same computer. Letting customers order over the internet requires deployment to a secured host with HTTPS and protected, durable order storage. This small demo backend is not configured for production hosting.
+Hello 
