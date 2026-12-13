@@ -2,35 +2,38 @@ import {
   DEFAULT_PRODUCTS,
   DEFAULT_SETTINGS,
   OperationType,
-  auth,
-  db,
-  collection,
-  doc,
+  createEmailAccount,
   escapeHtml,
+  friendlyAuthError,
   formatDateTime,
   formatInr,
-  getDoc,
-  getDocs,
-  handleFirestoreError,
-  limit,
+  getAccessToken,
+  logDbError,
   logOutUser,
   onAuthStateChanged,
-  query,
+  onPasswordRecovery,
+  refreshCurrentUser,
+  resendVerificationEmail,
   resolveProductImageUrl,
-  serverTimestamp,
-  setDoc,
+  sendResetEmail,
+  signInWithEmail,
   signInWithGoogle,
+  supabase,
   syncUserProfile,
-  updateDoc,
-  where,
-  writeBatch
-} from "/firebase-client.js";
+  unwrap,
+  updatePassword
+} from "/supabase-client.js";
 
 let products = [...DEFAULT_PRODUCTS];
 let storeSettings = { ...DEFAULT_SETTINGS };
 let currentUser = null;
 let currentProfile = null;
 let currentIsAdmin = false;
+let needsEmailVerification = false;
+let catalogFromDatabase = false;
+let authMode = "signin";
+let pendingVerificationEmail = "";
+let openProductId = null;
 let activeCategory = "All";
 const cartItems = new Map();
 const wishlist = new Set();
@@ -56,18 +59,40 @@ const signedInPanel = document.getElementById("signedInPanel");
 const profileButton = document.getElementById("profileButton");
 const openAdminConsoleLink = document.getElementById("openAdminConsoleLink");
 const myOrdersList = document.getElementById("myOrdersList");
+const verifyPanel = document.getElementById("verifyPanel");
+const accountNotice = document.getElementById("accountNotice");
+const emailAuthForm = document.getElementById("emailAuthForm");
+const productDetailDialog = document.getElementById("productDetailDialog");
 
-function showToast(message) {
+function isSignedInAndVerified() {
+  return Boolean(currentUser) && !needsEmailVerification;
+}
+
+function isAccountInactive() {
+  return currentProfile?.status === "suspended";
+}
+
+/** Re-shows the toast in the browser's top layer so it appears above any open dialog. */
+function bringToastToFront() {
+  if (typeof toast.showPopover !== "function") return;
+  if (!toast.hasAttribute("popover")) toast.setAttribute("popover", "manual");
+  if (toast.matches(":popover-open")) toast.hidePopover();
+  toast.showPopover();
+}
+
+function showToast(message, isError = false) {
   toast.textContent = message;
+  toast.classList.toggle("toast-error", isError);
+  bringToastToFront();
   toast.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("show"), 2600);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), isError ? 6000 : 2600);
 }
 
 function updateAccountButton() {
   const label = profileButton.querySelector(".label");
-  const displayName = currentProfile?.name || currentUser?.displayName || "Account";
-  label.textContent = currentUser ? `Hi, ${displayName.split(" ")[0]}` : "Account";
+  const displayName = currentProfile?.name || currentUser?.displayName || currentUser?.email?.split("@")[0] || "Account";
+  label.textContent = isSignedInAndVerified() ? `Hi, ${displayName.split(" ")[0]}` : "Account";
   profileButton.setAttribute(
     "aria-label",
     currentUser ? `Your account, signed in as ${displayName}` : "Your account"
@@ -76,7 +101,7 @@ function updateAccountButton() {
 
 function syncCheckoutAuthState() {
   const hasItems = cartItems.size > 0;
-  const signedIn = Boolean(currentUser);
+  const signedIn = isSignedInAndVerified();
   const codEnabled = Boolean(storeSettings.codEnabled);
 
   checkoutAuthBox.hidden = !hasItems || signedIn;
@@ -97,26 +122,27 @@ function syncCheckoutAuthState() {
 
 async function loadStorefrontCatalog() {
   try {
-    const snap = await getDocs(
-      query(collection(db, "products"), where("active", "==", true), limit(60))
-    );
-    if (!snap.empty) {
-      products = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const rows = unwrap(await supabase.from("products").select("*").eq("active", true).order("name").limit(60));
+    if (rows.length) {
+      products = rows;
+      catalogFromDatabase = true;
     } else {
       products = [...DEFAULT_PRODUCTS];
+      catalogFromDatabase = false;
     }
   } catch (error) {
     console.warn("Using default storefront catalog:", error);
     products = [...DEFAULT_PRODUCTS];
+    catalogFromDatabase = false;
   }
   renderProducts();
 }
 
 async function loadStoreSettings() {
   try {
-    const snap = await getDoc(doc(db, "settings", "store"));
-    if (snap.exists()) {
-      storeSettings = { ...DEFAULT_SETTINGS, ...snap.data() };
+    const row = unwrap(await supabase.from("settings").select("*").eq("id", "store").maybeSingle());
+    if (row) {
+      storeSettings = { ...DEFAULT_SETTINGS, ...row };
       const banner = document.getElementById("topNoteBanner");
       if (banner && storeSettings.announcementText) {
         banner.textContent = storeSettings.announcementText;
@@ -132,16 +158,12 @@ async function loadMyOrders() {
   if (!currentUser) return;
   myOrdersList.innerHTML = `<div class="cart-empty">Loading your orders...</div>`;
   try {
-    const snap = await getDocs(
-      query(collection(db, "orders"), where("userId", "==", currentUser.uid), limit(25))
-    );
-    const orders = snap.docs
-      .map(d => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => {
-        const ta = typeof a.createdAt?.toMillis === "function" ? a.createdAt.toMillis() : 0;
-        const tb = typeof b.createdAt?.toMillis === "function" ? b.createdAt.toMillis() : 0;
-        return tb - ta;
-      });
+    const orders = unwrap(await supabase
+      .from("orders")
+      .select("*")
+      .eq("userId", currentUser.uid)
+      .order("createdAt", { ascending: false })
+      .limit(25));
 
     if (!orders.length) {
       myOrdersList.innerHTML = `<div class="cart-empty">No orders placed yet.</div>`;
@@ -165,30 +187,61 @@ async function loadMyOrders() {
     `).join("");
   } catch (error) {
     myOrdersList.innerHTML = `<div class="cart-empty">Could not load your orders.</div>`;
-    handleFirestoreError(error, OperationType.LIST, "orders");
+    logDbError(error, OperationType.LIST, "orders");
   }
+}
+
+function setAuthMode(mode) {
+  authMode = mode;
+  const signup = mode === "signup";
+  const reset = mode === "reset";
+  document.getElementById("emailNameField").hidden = !signup;
+  document.getElementById("emailPasswordField").hidden = reset;
+  emailAuthForm.elements.password.autocomplete = signup ? "new-password" : "current-password";
+  document.getElementById("emailAuthSubmit").textContent = signup ? "Create account" : reset ? "Email me a reset link" : "Sign in";
+  document.getElementById("forgotPasswordLink").textContent = reset ? "Back to sign in" : "Forgot password?";
+  document.getElementById("toggleAuthModeLink").hidden = reset;
+  document.getElementById("toggleAuthModeLink").textContent = signup
+    ? "Already have an account? Sign in"
+    : "New here? Create an account";
+  accountError.textContent = "";
+  accountNotice.textContent = "";
 }
 
 async function openAccountDialog() {
   accountError.textContent = "";
+  accountNotice.textContent = "";
   authPane.hidden = Boolean(currentUser);
-  signedInPanel.hidden = !currentUser;
+  verifyPanel.hidden = !(currentUser && needsEmailVerification);
+  signedInPanel.hidden = !isSignedInAndVerified();
+  openAdminConsoleLink.hidden = true;
+
+  if (currentUser && needsEmailVerification) {
+    accountTitle.textContent = "Verify your email";
+    accountSubtitle.textContent = "One last step before you can order.";
+    document.getElementById("verifyMessage").textContent =
+      `We've sent a verification link to ${currentUser.email}. Click the link in that email, then press "I've verified my email". Check your spam folder if you can't find it.`;
+    if (!accountDialog.open) accountDialog.showModal();
+    return;
+  }
+
   if (currentUser) {
     const name = currentProfile?.name || currentUser.displayName || "Customer";
     accountTitle.textContent = `Hello, ${name}`;
     accountSubtitle.textContent = currentIsAdmin
       ? "Signed in with Store Administrator access."
       : "Signed in to your jwelforyou account.";
-    document.getElementById("signedInMessage").textContent =
-      `Signed in as ${currentUser.email}${currentProfile?.status === "suspended" ? " (Account suspended)" : ""}.`;
+    document.getElementById("signedInMessage").textContent = `Signed in as ${currentUser.email}.`;
+    document.getElementById("inactiveNotice").hidden = !isAccountInactive();
+    document.getElementById("changePasswordBtn").hidden =
+      !(currentUser.providerData || []).some(p => p.providerId === "password");
     openAdminConsoleLink.hidden = !currentIsAdmin;
-    accountDialog.showModal();
+    if (!accountDialog.open) accountDialog.showModal();
     await loadMyOrders();
   } else {
     accountTitle.textContent = "Your account";
-    accountSubtitle.textContent = "Sign in with Google to place orders and track your jewellery.";
-    openAdminConsoleLink.hidden = true;
-    accountDialog.showModal();
+    accountSubtitle.textContent = "Sign in to place orders, track your jewellery and write reviews.";
+    if (!accountDialog.open) accountDialog.showModal();
   }
 }
 
@@ -262,21 +315,23 @@ function renderProducts() {
     return `
       <article class="product-card">
         <div class="product-image">
+          <button class="product-open" type="button" data-open-product="${escapeHtml(product.id)}" aria-label="View ${escapeHtml(product.name)} details and reviews">
           ${imgUrl
             ? `<img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(product.name)}" loading="lazy" referrerpolicy="no-referrer">`
             : ""}
+          </button>
           ${product.badge ? `<span class="badge">${escapeHtml(product.badge)}</span>` : ""}
           <button class="wish ${liked ? "liked" : ""}" aria-label="Save ${escapeHtml(product.name)}" data-wish="${escapeHtml(product.id)}">${liked ? "♥" : "♡"}</button>
         </div>
         <div class="product-info">
-          <div class="product-title" title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</div>
+          <button class="product-title product-open" type="button" data-open-product="${escapeHtml(product.id)}" title="${escapeHtml(product.name)}">${escapeHtml(product.name)}</button>
           <div class="product-meta">
             <span class="price">₹${escapeHtml(String(product.price))}</span>
             ${product.oldPrice > product.price ? `<span class="old-price">₹${escapeHtml(String(product.oldPrice))}</span>` : ""}
             ${discountPct > 0 ? `<span class="discount">${escapeHtml(String(discountPct))}% off</span>` : ""}
           </div>
           <span class="delivery">${escapeHtml(deliveryLabel)}</span>
-          <span class="rating">★ ${escapeHtml(product.rating || "4.8")}</span>
+          <button class="rating rating-link" type="button" data-open-product="${escapeHtml(product.id)}">★ ${escapeHtml(product.rating || "4.8")}${product.reviewCount ? ` <span class="rating-count">(${escapeHtml(String(product.reviewCount))} review${product.reviewCount === 1 ? "" : "s"})</span>` : ""}</button>
           ${outOfStock
             ? `<span class="stock-note out">Currently out of stock</span>`
             : lowStock
@@ -319,6 +374,12 @@ document.querySelectorAll("[data-show-all]").forEach(button => {
 searchInput.addEventListener("input", renderProducts);
 
 grid.addEventListener("click", event => {
+  const openBtn = event.target.closest("[data-open-product]");
+  if (openBtn) {
+    openProductDetail(openBtn.dataset.openProduct);
+    return;
+  }
+
   const wishButton = event.target.closest("[data-wish]");
   if (wishButton) {
     const id = wishButton.dataset.wish;
@@ -337,23 +398,25 @@ grid.addEventListener("click", event => {
   }
 
   const bagButton = event.target.closest("[data-bag]");
-  if (bagButton) {
-    const product = products.find(item => item.id === bagButton.dataset.bag);
-    if (!product || Number(product.stock ?? 10) <= 0) {
-      showToast("This item is currently out of stock");
-      return;
-    }
-    const quantity = cartItems.get(product.id) || 0;
-    const maxAllowed = Math.min(10, Number(product.stock ?? 10));
-    if (quantity >= maxAllowed) {
-      showToast(`You can order up to ${maxAllowed} of this item`);
-      return;
-    }
-    cartItems.set(product.id, quantity + 1);
-    updateCartCount();
-    showToast(`${product.name} added to your bag`);
-  }
+  if (bagButton) addToBag(bagButton.dataset.bag);
 });
+
+function addToBag(productId) {
+  const product = products.find(item => item.id === productId);
+  if (!product || Number(product.stock ?? 10) <= 0) {
+    showToast("This item is currently out of stock");
+    return;
+  }
+  const quantity = cartItems.get(product.id) || 0;
+  const maxAllowed = Math.min(10, Number(product.stock ?? 10));
+  if (quantity >= maxAllowed) {
+    showToast(`You can order up to ${maxAllowed} of this item`);
+    return;
+  }
+  cartItems.set(product.id, quantity + 1);
+  updateCartCount();
+  showToast(`${product.name} added to your bag`);
+}
 
 document.getElementById("shopNow").addEventListener("click", () => {
   document.getElementById("featured").scrollIntoView({ behavior: "smooth" });
@@ -401,20 +464,120 @@ async function handleGoogleSignIn(errorTarget) {
 
 document.getElementById("googleSignInBtn").addEventListener("click", () => handleGoogleSignIn(accountError));
 document.getElementById("checkoutSignInBtn").addEventListener("click", () => handleGoogleSignIn(checkoutMessage));
+document.getElementById("checkoutEmailSignInBtn").addEventListener("click", () => {
+  cartDialog.close();
+  setAuthMode("signin");
+  openAccountDialog();
+});
+
+document.getElementById("toggleAuthModeLink").addEventListener("click", () => {
+  setAuthMode(authMode === "signup" ? "signin" : "signup");
+});
+
+document.getElementById("forgotPasswordLink").addEventListener("click", () => {
+  setAuthMode(authMode === "reset" ? "signin" : "reset");
+});
+
+emailAuthForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  accountError.textContent = "";
+  accountNotice.textContent = "";
+  const email = emailAuthForm.elements.email.value.trim();
+  const password = emailAuthForm.elements.password.value;
+  const name = emailAuthForm.elements.name.value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    accountError.textContent = "Please enter a valid email address.";
+    return;
+  }
+  if (authMode !== "reset" && password.length < 6) {
+    accountError.textContent = "Your password needs at least 6 characters.";
+    return;
+  }
+  if (authMode === "signup" && name.length < 1) {
+    accountError.textContent = "Please tell us your name.";
+    return;
+  }
+  const submitBtn = document.getElementById("emailAuthSubmit");
+  submitBtn.disabled = true;
+  try {
+    if (authMode === "reset") {
+      await sendResetEmail(email);
+      accountNotice.textContent = `If an account exists for ${email}, a password reset link is on its way. Check your inbox and spam folder.`;
+    } else if (authMode === "signup") {
+      const { needsConfirmation } = await createEmailAccount(name, email, password);
+      emailAuthForm.reset();
+      if (needsConfirmation) {
+        pendingVerificationEmail = email;
+        setAuthMode("signin");
+        accountNotice.textContent =
+          `Almost done! We've sent a confirmation link to ${email}. Click it to finish creating your account, then sign in here. Check your spam folder if you can't find it.`;
+      }
+    } else {
+      await signInWithEmail(email, password);
+      emailAuthForm.reset();
+    }
+  } catch (error) {
+    accountError.textContent = friendlyAuthError(error);
+    if (error?.code === "email_not_confirmed") pendingVerificationEmail = email;
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+document.getElementById("verifyDoneBtn").addEventListener("click", async () => {
+  accountError.textContent = "";
+  try {
+    const user = await refreshCurrentUser();
+    if (user?.emailVerified) {
+      await handleAuthUser(user);
+      showToast("Email verified — welcome!");
+    } else {
+      showToast("We couldn't see the verification yet. Click the link in the email, then try again.", true);
+    }
+  } catch (error) {
+    showToast(friendlyAuthError(error), true);
+  }
+});
+
+document.getElementById("verifyResendBtn").addEventListener("click", async () => {
+  try {
+    const email = currentUser?.email || pendingVerificationEmail;
+    if (!email) throw new Error("Enter your email and try signing in first.");
+    await resendVerificationEmail(email);
+    showToast("Verification email sent again");
+  } catch (error) {
+    showToast(friendlyAuthError(error), true);
+  }
+});
+
+document.getElementById("verifySignOutBtn").addEventListener("click", async () => {
+  await logOutUser();
+  accountDialog.close();
+});
+
+document.getElementById("changePasswordBtn").addEventListener("click", async () => {
+  if (!currentUser?.email) return;
+  try {
+    await sendResetEmail(currentUser.email);
+    showToast(`We've emailed a link to ${currentUser.email} to change your password`);
+  } catch (error) {
+    showToast(friendlyAuthError(error), true);
+  }
+});
 
 checkoutForm.addEventListener("submit", async event => {
   event.preventDefault();
   checkoutMessage.textContent = "";
   if (!checkoutForm.reportValidity()) return;
 
-  if (!currentUser) {
-    checkoutMessage.textContent = "Please sign in with Google to place your order.";
+  if (!isSignedInAndVerified()) {
+    checkoutMessage.textContent = "Please sign in (and verify your email) to place your order.";
     syncCheckoutAuthState();
     return;
   }
 
   if (currentProfile?.status === "suspended") {
-    checkoutMessage.textContent = "Your account is currently suspended and cannot place new orders.";
+    checkoutMessage.textContent = "Your account is currently inactive and can't place new orders. Please contact the store.";
     return;
   }
 
@@ -448,63 +611,34 @@ checkoutForm.addEventListener("submit", async event => {
     return;
   }
 
-  const orderDocRef = doc(collection(db, "orders"));
-  const orderNumber = `JWL-${Date.now().toString().slice(-6)}`;
-  const itemsCount = entries.reduce((sum, e) => sum + e.quantity, 0);
-  const total = entries.reduce((sum, e) => sum + Number(e.product.price) * e.quantity, 0);
-  const itemsSummary = entries
-    .map(e => `${e.product.name} × ${e.quantity}`)
-    .join(", ")
-    .slice(0, 300);
-
-  const batch = writeBatch(db);
-  batch.set(orderDocRef, {
-    orderNumber,
-    userId: currentUser.uid,
-    userEmail: currentUser.email,
-    status: "placed",
-    paymentMethod: "Cash on Delivery",
-    stockDeducted: false,
-    customerName: String(formData.get("name") || "").trim().slice(0, 80),
-    customerPhone: `+91${phoneDigits}`,
-    customerAddress: String(formData.get("address") || "").trim().slice(0, 300),
-    customerCity: String(formData.get("city") || "").trim().slice(0, 60),
-    customerState: String(formData.get("state") || "").trim().slice(0, 60),
-    customerPincode: pincode,
-    itemsSummary,
-    itemsCount,
-    total,
-    notes: "",
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
-  });
-
-  for (const entry of entries) {
-    const itemRef = doc(collection(db, "orders", orderDocRef.id, "items"));
-    batch.set(itemRef, {
-      orderId: orderDocRef.id,
-      userId: currentUser.uid,
-      productId: entry.product.id,
-      name: String(entry.product.name).slice(0, 80),
-      unitPrice: Number(entry.product.price),
-      quantity: entry.quantity,
-      createdAt: serverTimestamp()
-    });
-  }
-
+  let placed;
   try {
-    await batch.commit();
+    placed = unwrap(await supabase.rpc("place_order", {
+      p_customer: {
+        name: String(formData.get("name") || "").trim().slice(0, 80),
+        phone: `+91${phoneDigits}`,
+        address: String(formData.get("address") || "").trim().slice(0, 300),
+        city: String(formData.get("city") || "").trim().slice(0, 60),
+        state: String(formData.get("state") || "").trim().slice(0, 60),
+        pincode
+      },
+      p_items: entries.map(e => ({ productId: e.product.id, quantity: e.quantity }))
+    }));
   } catch (error) {
     placeOrderButton.disabled = false;
-    checkoutMessage.textContent = "Could not save order to database. Please try again.";
-    handleFirestoreError(error, OperationType.WRITE, `orders/${orderDocRef.id}`);
+    checkoutMessage.textContent = ["P0001", "42501"].includes(error?.code)
+      ? error.message
+      : "Could not save your order. Please try again.";
+    logDbError(error, OperationType.WRITE, "place_order");
     return;
   }
+  const orderNumber = placed.orderNumber;
+  const total = Number(placed.total);
 
   // Best-effort notification to server.js for local backup log + SMTP email if configured
   let emailNotice = "";
   try {
-    const idToken = await currentUser.getIdToken();
+    const idToken = await getAccessToken();
     const res = await fetch("/api/orders", {
       method: "POST",
       headers: {
@@ -512,7 +646,7 @@ checkoutForm.addEventListener("submit", async event => {
         Authorization: `Bearer ${idToken}`
       },
       body: JSON.stringify({
-        orderId: orderDocRef.id,
+        orderId: placed.id,
         orderNumber,
         customer: {
           name: String(formData.get("name") || "").trim(),
@@ -560,15 +694,13 @@ myOrdersList.addEventListener("click", async event => {
   const orderId = btn.dataset.cancelOrder;
   btn.disabled = true;
   try {
-    await updateDoc(doc(db, "orders", orderId), {
-      status: "cancelled",
-      updatedAt: serverTimestamp()
-    });
+    unwrap(await supabase.from("orders").update({ status: "cancelled" }).eq("id", orderId));
     showToast("Order cancelled");
     await loadMyOrders();
   } catch (error) {
     btn.disabled = false;
-    handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
+    showToast("This order can no longer be cancelled.", true);
+    logDbError(error, OperationType.UPDATE, `orders/${orderId}`);
   }
 });
 
@@ -590,13 +722,11 @@ document.getElementById("subscribeForm").addEventListener("submit", async event 
   if (!email) return;
 
   try {
-    if (currentUser) {
-      await setDoc(doc(db, "subscribers", currentUser.uid), {
-        email,
-        userId: currentUser.uid,
-        status: "active",
-        createdAt: serverTimestamp()
-      });
+    if (isSignedInAndVerified()) {
+      unwrap(await supabase.from("subscribers").upsert(
+        { id: currentUser.uid, email, userId: currentUser.uid, status: "active" },
+        { onConflict: "id", ignoreDuplicates: true }
+      ));
     }
     await fetch("/api/subscribers", {
       method: "POST",
@@ -607,34 +737,300 @@ document.getElementById("subscribeForm").addEventListener("submit", async event 
     form.reset();
   } catch (error) {
     showToast("Could not subscribe right now. Please try again.");
-    if (currentUser) {
-      handleFirestoreError(error, OperationType.WRITE, `subscribers/${currentUser.uid}`);
+    if (isSignedInAndVerified()) {
+      logDbError(error, OperationType.WRITE, `subscribers/${currentUser.uid}`);
     }
   }
 });
 
-onAuthStateChanged(auth, async user => {
+async function handleAuthUser(user) {
   currentUser = user;
-  if (!user) {
+  const usesPassword = (user?.providerData || []).some(p => p.providerId === "password");
+  needsEmailVerification = Boolean(user && usesPassword && !user.emailVerified);
+
+  if (!user || needsEmailVerification) {
     currentProfile = null;
     currentIsAdmin = false;
     updateAccountButton();
     syncCheckoutAuthState();
+    if (needsEmailVerification || accountDialog.open) openAccountDialog();
+    refreshOpenProductReviews();
     return;
   }
   try {
     const { profile, isAdmin } = await syncUserProfile(user);
     currentProfile = profile;
     currentIsAdmin = isAdmin;
-    updateAccountButton();
-    syncCheckoutAuthState();
-    if (accountDialog.open) {
-      openAccountDialog();
-    }
   } catch (error) {
     console.error("Auth sync failed:", error);
-    updateAccountButton();
-    syncCheckoutAuthState();
+  }
+  updateAccountButton();
+  syncCheckoutAuthState();
+  if (accountDialog.open) openAccountDialog();
+  refreshOpenProductReviews();
+}
+
+onAuthStateChanged(user => {
+  handleAuthUser(user);
+});
+
+// Arrived from a "reset your password" email: ask for the new password.
+onPasswordRecovery(() => {
+  const dialog = document.getElementById("newPasswordDialog");
+  document.getElementById("newPasswordError").textContent = "";
+  if (!dialog.open) dialog.showModal();
+});
+
+document.getElementById("newPasswordForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const errorEl = document.getElementById("newPasswordError");
+  const password = form.elements.password.value;
+  if (password.length < 6) {
+    errorEl.textContent = "Your password needs at least 6 characters.";
+    return;
+  }
+  if (password !== form.elements.confirm.value) {
+    errorEl.textContent = "The two passwords don't match.";
+    return;
+  }
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    await updatePassword(password);
+    form.reset();
+    document.getElementById("newPasswordDialog").close();
+    showToast("Your new password is saved. You're signed in.");
+  } catch (error) {
+    errorEl.textContent = friendlyAuthError(error);
+  } finally {
+    button.disabled = false;
+  }
+});
+document.getElementById("closeNewPassword").addEventListener("click", () => {
+  document.getElementById("newPasswordDialog").close();
+});
+
+// ---------- Product details, photos and reviews ----------
+
+function productPhotos(product) {
+  const list = Array.isArray(product.images) && product.images.length ? product.images : [product.image];
+  return list.map(resolveProductImageUrl).filter(Boolean);
+}
+
+function stars(rating) {
+  const n = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
+  return "★".repeat(n) + "☆".repeat(5 - n);
+}
+
+function openProductDetail(productId) {
+  const product = products.find(p => p.id === productId);
+  if (!product) return;
+  openProductId = productId;
+  const photos = productPhotos(product);
+  const mainImg = document.getElementById("productDetailMainImg");
+  mainImg.src = photos[0] || "";
+  mainImg.alt = product.name;
+  mainImg.hidden = !photos.length;
+  document.getElementById("productDetailThumbs").innerHTML = photos.length > 1
+    ? photos.map((url, i) => `
+        <button class="thumb-btn ${i === 0 ? "active" : ""}" type="button" data-photo-url="${escapeHtml(url)}" aria-label="Show photo ${i + 1}">
+          <img src="${escapeHtml(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">
+        </button>`).join("")
+    : "";
+
+  document.getElementById("productDetailTitle").textContent = product.name;
+  document.getElementById("productDetailSubtitle").textContent =
+    `${product.category} · ★ ${product.rating || "4.8"}${product.reviewCount ? ` from ${product.reviewCount} review${product.reviewCount === 1 ? "" : "s"}` : ""}`;
+  const discountPct = product.oldPrice > product.price ? Math.round((1 - product.price / product.oldPrice) * 100) : 0;
+  document.getElementById("productDetailPrice").innerHTML = `
+    <span class="price">₹${escapeHtml(String(product.price))}</span>
+    ${product.oldPrice > product.price ? `<span class="old-price">₹${escapeHtml(String(product.oldPrice))}</span>` : ""}
+    ${discountPct > 0 ? `<span class="discount">${escapeHtml(String(discountPct))}% off</span>` : ""}`;
+  document.getElementById("productDetailDescription").textContent = product.description || "";
+  const stock = Number(product.stock ?? 10);
+  const threshold = Number(storeSettings.lowStockThreshold ?? 5);
+  document.getElementById("productDetailStock").innerHTML = stock <= 0
+    ? `<span class="stock-note out">Currently out of stock</span>`
+    : stock <= threshold ? `<span class="stock-note">Only ${escapeHtml(String(stock))} left</span>` : "";
+  const addBtn = document.getElementById("productDetailAddBtn");
+  addBtn.disabled = stock <= 0;
+  addBtn.textContent = stock <= 0 ? "Out of stock" : "Add to bag";
+
+  if (!productDetailDialog.open) productDetailDialog.showModal();
+  loadProductReviews(product);
+}
+
+function refreshOpenProductReviews() {
+  if (!productDetailDialog.open || !openProductId) return;
+  const product = products.find(p => p.id === openProductId);
+  if (product) loadProductReviews(product);
+}
+
+async function loadProductReviews(product) {
+  const list = document.getElementById("productReviewsList");
+  if (!catalogFromDatabase) {
+    list.innerHTML = `<div class="cart-empty">Reviews will appear here once the store catalog is set up.</div>`;
+    document.getElementById("reviewFormBox").innerHTML = "";
+    return;
+  }
+  list.innerHTML = `<div class="cart-empty">Loading reviews…</div>`;
+  try {
+    const reviews = unwrap(await supabase
+      .from("reviews")
+      .select("*")
+      .eq("productId", product.id)
+      .eq("status", "approved")
+      .order("createdAt", { ascending: false })
+      .limit(50));
+    if (openProductId !== product.id) return;
+    list.innerHTML = reviews.length
+      ? reviews.map(r => `
+          <article class="review-item">
+            <div class="review-head">
+              <span class="review-stars" aria-label="${escapeHtml(String(r.rating))} out of 5 stars">${stars(r.rating)}</span>
+              <strong>${escapeHtml(r.userName)}</strong>
+              <span class="review-date">${escapeHtml(formatDateTime(r.createdAt))}</span>
+            </div>
+            <p>${escapeHtml(r.comment)}</p>
+            ${r.adminReply ? `<div class="review-reply"><strong>jwelforyou replied:</strong> ${escapeHtml(r.adminReply)}</div>` : ""}
+          </article>`).join("")
+      : `<div class="cart-empty">No reviews yet. Be the first to share your thoughts!</div>`;
+  } catch (error) {
+    console.warn("Could not load reviews:", error);
+    list.innerHTML = `<div class="cart-empty">Reviews couldn't be loaded right now.</div>`;
+  }
+  await renderReviewForm(product);
+}
+
+async function renderReviewForm(product) {
+  const box = document.getElementById("reviewFormBox");
+  if (!currentUser) {
+    box.innerHTML = `<div class="review-cta"><p>Bought this piece? Sign in to write a review.</p>
+      <button class="primary-btn" type="button" data-review-signin>Sign in to review</button></div>`;
+    return;
+  }
+  if (needsEmailVerification) {
+    box.innerHTML = `<div class="review-cta"><p>Verify your email to write a review.</p></div>`;
+    return;
+  }
+  if (isAccountInactive()) {
+    box.innerHTML = `<div class="review-cta"><p>Your account is inactive, so you can't write reviews right now.</p></div>`;
+    return;
+  }
+
+  const reviewId = `${product.id}_${currentUser.uid}`;
+  let mine = null;
+  try {
+    mine = unwrap(await supabase.from("reviews").select("*").eq("id", reviewId).maybeSingle());
+  } catch (error) {
+    console.warn("Could not load your review:", error);
+  }
+  if (openProductId !== product.id) return;
+
+  const statusNote = !mine ? ""
+    : mine.status === "pending" ? `<p class="review-status-note">Your review is waiting for approval by the store.</p>`
+    : mine.status === "hidden" ? `<p class="review-status-note">Your review isn't shown on the store. You can edit it and send it for approval again.</p>`
+    : `<p class="review-status-note">Your review is live. Editing it sends it for approval again.</p>`;
+  const rating = mine?.rating || 5;
+  box.innerHTML = `
+    <form class="review-form" id="reviewForm" data-review-id="${escapeHtml(reviewId)}" data-existing="${mine ? "1" : ""}">
+      <h4>${mine ? "Your review" : "Write a review"}</h4>
+      ${statusNote}
+      <fieldset class="star-picker">
+        <legend>Your rating</legend>
+        ${[5, 4, 3, 2, 1].map(n => `
+          <input type="radio" id="star${n}" name="rating" value="${n}" ${n === rating ? "checked" : ""}>
+          <label for="star${n}" title="${n} star${n === 1 ? "" : "s"}">★</label>`).join("")}
+      </fieldset>
+      <textarea name="comment" required minlength="3" maxlength="1000" placeholder="What did you love? How was the quality and fit?">${escapeHtml(mine?.comment || "")}</textarea>
+      <div class="review-form-actions">
+        <button class="primary-btn" type="submit">${mine ? "Update review" : "Submit review"}</button>
+        ${mine ? `<button class="sign-out-button" type="button" data-delete-my-review>Delete my review</button>` : ""}
+      </div>
+    </form>`;
+}
+
+document.getElementById("closeProductDetail").addEventListener("click", () => productDetailDialog.close());
+productDetailDialog.addEventListener("close", () => {
+  openProductId = null;
+});
+productDetailDialog.addEventListener("click", async event => {
+  if (event.target === productDetailDialog) {
+    productDetailDialog.close();
+    return;
+  }
+  const thumb = event.target.closest("[data-photo-url]");
+  if (thumb) {
+    document.getElementById("productDetailMainImg").src = thumb.dataset.photoUrl;
+    productDetailDialog.querySelectorAll(".thumb-btn").forEach(b => b.classList.toggle("active", b === thumb));
+    return;
+  }
+  if (event.target.closest("#productDetailAddBtn")) {
+    if (openProductId) addToBag(openProductId);
+    return;
+  }
+  if (event.target.closest("[data-review-signin]")) {
+    productDetailDialog.close();
+    setAuthMode("signin");
+    openAccountDialog();
+    return;
+  }
+  if (event.target.closest("[data-delete-my-review]")) {
+    const form = document.getElementById("reviewForm");
+    if (!form) return;
+    try {
+      unwrap(await supabase.from("reviews").delete().eq("id", form.dataset.reviewId));
+      showToast("Your review was deleted");
+      refreshOpenProductReviews();
+    } catch (error) {
+      showToast("Couldn't delete your review. Please try again.", true);
+      console.error(error);
+    }
+  }
+});
+
+productDetailDialog.addEventListener("submit", async event => {
+  const form = event.target.closest("#reviewForm");
+  if (!form) return;
+  event.preventDefault();
+  if (!form.reportValidity()) return;
+  const product = products.find(p => p.id === openProductId);
+  if (!product || !isSignedInAndVerified()) return;
+  const rating = Number.parseInt(new FormData(form).get("rating"), 10);
+  const comment = form.elements.comment.value.trim().slice(0, 1000);
+  if (!(rating >= 1 && rating <= 5) || comment.length < 3) {
+    showToast("Choose a star rating and write a few words.", true);
+    return;
+  }
+  const userName = (currentProfile?.name || currentUser.displayName || currentUser.email.split("@")[0] || "Customer").slice(0, 80);
+  const reviewId = form.dataset.reviewId;
+  const submitBtn = form.querySelector('button[type="submit"]');
+  submitBtn.disabled = true;
+  try {
+    if (form.dataset.existing) {
+      unwrap(await supabase.from("reviews")
+        .update({ rating, comment, userName, status: "pending" })
+        .eq("id", reviewId));
+    } else {
+      unwrap(await supabase.from("reviews").insert({
+        id: reviewId,
+        productId: product.id,
+        productName: String(product.name).slice(0, 80),
+        userId: currentUser.uid,
+        userName,
+        rating,
+        comment,
+        status: "pending",
+        adminReply: ""
+      }));
+    }
+    showToast("Thank you! Your review will appear once the store approves it.");
+    refreshOpenProductReviews();
+  } catch (error) {
+    submitBtn.disabled = false;
+    showToast("Couldn't save your review. Please try again.", true);
+    console.error("Review save failed:", error);
   }
 });
 

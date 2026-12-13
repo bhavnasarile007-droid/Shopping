@@ -11,6 +11,18 @@ const HOST = process.env.HOST || "0.0.0.0";
 const MAX_BODY_BYTES = 16 * 1024;
 const ORDERS_FILE = process.env.SHOPORA_ORDERS_FILE || path.join(__dirname, "data", "orders.jsonl");
 const SUBSCRIBERS_FILE = path.join(__dirname, "data", "subscribers.jsonl");
+const UPLOADS_DIR = path.join(__dirname, "uploads");
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const UPLOAD_PATH_PATTERN = /^\/uploads\/([a-f0-9-]{36})\.(jpg|png|webp)$/;
+const UPLOAD_TYPES = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp"
+};
+const UPLOAD_CONTENT_TYPES = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
+const SUPABASE_PROJECT_ID = "zpcjudbztnspdtpsebfk";
+const SUPABASE_URL = (process.env.SUPABASE_URL || `https://${SUPABASE_PROJECT_ID}.supabase.co`).replace(/\/+$/, "");
+const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || "").trim();
 const SMTP_HOST = process.env.SMTP_HOST;
 const SMTP_PORT = Number(process.env.SMTP_PORT || 465);
 const SMTP_SECURE = (process.env.SMTP_SECURE || (SMTP_PORT === 465 ? "true" : "false")).toLowerCase() === "true";
@@ -46,9 +58,9 @@ const STATIC_ASSETS = new Map([
   ["/styles.css", { file: "styles.css", contentType: "text/css; charset=utf-8" }],
   ["/admin.css", { file: "admin.css", contentType: "text/css; charset=utf-8" }],
   ["/app.js", { file: "app.js", contentType: "text/javascript; charset=utf-8" }],
+  ["/hero-particles.js", { file: "hero-particles.js", contentType: "text/javascript; charset=utf-8" }],
   ["/admin.js", { file: "admin.js", contentType: "text/javascript; charset=utf-8" }],
-  ["/firebase-client.js", { file: "firebase-client.js", contentType: "text/javascript; charset=utf-8" }],
-  ["/firebase-applet-config.json", { file: "firebase-applet-config.json", contentType: "application/json; charset=utf-8" }]
+  ["/supabase-client.js", { file: "supabase-client.js", contentType: "text/javascript; charset=utf-8" }]
 ]);
 
 const HTML_PAGES = new Map([
@@ -225,6 +237,56 @@ function createOrder(payload) {
   };
 }
 
+async function readRawBody(request, maxBytes) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > maxBytes) {
+      throw new HttpError(413, `Photos must be smaller than ${Math.round(maxBytes / 1024 / 1024)} MB.`);
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+function sniffImageType(buffer) {
+  if (buffer.length > 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "jpg";
+  if (buffer.length > 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png";
+  if (buffer.length > 12 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") return "webp";
+  return null;
+}
+
+/**
+ * Confirms the request comes from a signed-in store administrator.
+ * The Supabase access token is checked with Supabase Auth, and admin status comes from
+ * the database's is_admin() function called with the caller's own token, so the same rules apply.
+ */
+async function requireAdmin(request) {
+  const header = request.headers.authorization || "";
+  const match = /^Bearer ([A-Za-z0-9._-]{20,4096})$/.exec(header);
+  if (!match) throw new HttpError(401, "Sign in as an administrator to upload photos.");
+  if (!SUPABASE_ANON_KEY) throw new HttpError(503, "The store server is missing SUPABASE_ANON_KEY in .env.");
+  const accessToken = match[1];
+  const headers = { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${accessToken}` };
+
+  const lookup = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers });
+  if (!lookup.ok) throw new HttpError(401, "Your session has expired. Sign in again.");
+  const account = await lookup.json();
+  if (!account?.id || !account.email_confirmed_at) {
+    throw new HttpError(403, "A verified administrator account is required.");
+  }
+  const check = await fetch(`${SUPABASE_URL}/rest/v1/rpc/is_admin`, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: "{}"
+  });
+  if (!check.ok || (await check.json()) !== true) {
+    throw new HttpError(403, "Only store administrators can upload photos.");
+  }
+  return account;
+}
+
 async function appendJsonLine(filePath, record) {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   await fs.appendFile(filePath, `${JSON.stringify(record)}\n`, {
@@ -277,6 +339,12 @@ async function sendOrderNotification(order) {
 const server = http.createServer(async (request, response) => {
   const requestUrl = new URL(request.url, "http://localhost");
 
+  if (requestUrl.pathname === "/supabase-config.json" && request.method === "GET") {
+    // The anon key is public by design; row-level security in the database protects the data.
+    sendJson(response, 200, { url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY });
+    return;
+  }
+
   if (requestUrl.pathname === "/api/health" && request.method === "GET") {
     sendJson(response, 200, { status: "ok" });
     return;
@@ -320,6 +388,59 @@ const server = http.createServer(async (request, response) => {
         console.error("Could not save an order:", error);
         sendJson(response, 500, { error: "The order could not be saved. Please try again." });
       }
+    }
+    return;
+  }
+
+  if (requestUrl.pathname === "/api/uploads") {
+    if (request.method !== "POST") {
+      response.setHeader("Allow", "POST");
+      sendJson(response, 405, { error: "Use POST to upload a photo." });
+      return;
+    }
+    try {
+      const contentType = String(request.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+      if (!UPLOAD_TYPES[contentType]) {
+        throw new HttpError(415, "Upload a JPG, PNG or WebP photo.");
+      }
+      const declaredLength = Number(request.headers["content-length"] || 0);
+      if (declaredLength > MAX_UPLOAD_BYTES) {
+        throw new HttpError(413, "Photos must be smaller than 5 MB.");
+      }
+      const account = await requireAdmin(request);
+      const body = await readRawBody(request, MAX_UPLOAD_BYTES);
+      const ext = sniffImageType(body);
+      if (!ext) throw new HttpError(415, "That file is not a valid JPG, PNG or WebP photo.");
+
+      const fileName = `${randomUUID()}.${ext}`;
+      await fs.mkdir(UPLOADS_DIR, { recursive: true });
+      await fs.writeFile(path.join(UPLOADS_DIR, fileName), body, { flag: "wx" });
+      console.log(`Photo uploaded by ${account.email}: ${fileName} (${body.length} bytes)`);
+      sendJson(response, 201, { url: `/uploads/${fileName}` });
+    } catch (error) {
+      if (error instanceof HttpError) {
+        sendJson(response, error.status, { error: error.message });
+      } else {
+        console.error("Could not save upload:", error);
+        sendJson(response, 500, { error: "The photo could not be saved. Please try again." });
+      }
+    }
+    return;
+  }
+
+  const uploadMatch = UPLOAD_PATH_PATTERN.exec(requestUrl.pathname);
+  if (uploadMatch && request.method === "GET") {
+    try {
+      const content = await fs.readFile(path.join(UPLOADS_DIR, `${uploadMatch[1]}.${uploadMatch[2]}`));
+      response.writeHead(200, {
+        "Content-Type": UPLOAD_CONTENT_TYPES[uploadMatch[2]],
+        "Content-Length": content.length,
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff"
+      });
+      response.end(content);
+    } catch {
+      sendJson(response, 404, { error: "Photo not found." });
     }
     return;
   }
@@ -417,5 +538,6 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
     console.log(`jwelforyou is running at http://${HOST}:${PORT}`);
     console.log(`Orders are saved privately to ${ORDERS_FILE}`);
     if (!mailer) console.warn("Email is not configured; orders will be saved without sending notifications.");
+    if (!SUPABASE_ANON_KEY) console.warn("SUPABASE_ANON_KEY is not set in .env; sign-in and the database will not work.");
   });
 }

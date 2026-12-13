@@ -37,6 +37,10 @@
           <span>Inventory</span>
           <span class="admin-nav-count" id="navProductsCount">0</span>
         </button>
+        <button class="admin-nav-btn" type="button" data-tab="reviews">
+          <span>Reviews</span>
+          <span class="admin-nav-count" id="navReviewsCount" title="Reviews waiting for approval">0</span>
+        </button>
         <button class="admin-nav-btn" type="button" data-tab="users">
           <span>Users &amp; Roles</span>
           <span class="admin-nav-count" id="navUsersCount">0</span>
@@ -96,6 +100,8 @@
               <div class="kpi-sub" id="kpiSubscribersSub">0 newsletter subscribers</div>
             </article>
           </div>
+
+          <div class="attention-strip" id="attentionStrip"></div>
 
           <div class="admin-split" style="margin-top: 20px;">
             <div class="panel-card">
@@ -159,6 +165,7 @@
               </div>
               <div class="toolbar-group">
                 <button class="btn-xs" id="seedDefaultsBtn" type="button">Seed default 8 items</button>
+                <button class="btn-xs" id="exportInventoryCsvBtn" type="button">Export CSV</button>
                 <button class="primary-btn" id="openNewProductBtn" type="button">Add product</button>
               </div>
             </div>
@@ -183,7 +190,51 @@
               </div>
               <input class="admin-input" id="inventorySearchInput" type="search" placeholder="Search name, SKU, or ID...">
             </div>
+            <p class="help-tip">Tip: type a new number in the <strong>Stock</strong> box and press Enter to save it. Tick several products to change them all at once.</p>
+            <div class="bulk-bar" id="inventoryBulkBar" hidden>
+              <strong id="bulkSelectedCount">0 selected</strong>
+              <button class="btn-xs" type="button" data-bulk="show">Show on store</button>
+              <button class="btn-xs" type="button" data-bulk="hide">Hide from store</button>
+              <button class="btn-xs" type="button" data-bulk="set-stock">Set stock…</button>
+              <button class="btn-xs" type="button" data-bulk="add-stock">Add stock…</button>
+              <button class="btn-xs" type="button" data-bulk="category">Change category…</button>
+              <button class="btn-xs" type="button" data-bulk="price">Change price by %…</button>
+              <button class="btn-xs danger" type="button" data-bulk="delete">Delete</button>
+              <button class="btn-xs" type="button" data-bulk="clear">Clear selection</button>
+            </div>
             <div class="table-wrap" id="inventoryTableWrap"></div>
+          </div>
+        </section>
+
+        <!-- Reviews Tab -->
+        <section class="admin-tab-panel" id="tab-reviews" hidden>
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h2>Customer Reviews</h2>
+                <p>New reviews wait here until you approve them. Only approved reviews appear on the store, and product star ratings update automatically.</p>
+              </div>
+            </div>
+            <div class="panel-toolbar">
+              <div class="segmented-bar" id="reviewStatusFilters" role="tablist" aria-label="Filter reviews by status">
+                <button class="active" type="button" data-review-status="pending">Waiting for approval</button>
+                <button type="button" data-review-status="approved">Approved</button>
+                <button type="button" data-review-status="hidden">Hidden</button>
+                <button type="button" data-review-status="All">All</button>
+              </div>
+              <div class="toolbar-group">
+                <select class="admin-select" id="reviewRatingFilter" aria-label="Filter by stars">
+                  <option value="All">All stars</option>
+                  <option value="5">5 stars</option>
+                  <option value="4">4 stars</option>
+                  <option value="3">3 stars</option>
+                  <option value="2">2 stars</option>
+                  <option value="1">1 star</option>
+                </select>
+                <input class="admin-input" id="reviewSearchInput" type="search" placeholder="Search product, customer, words...">
+              </div>
+            </div>
+            <div class="table-wrap" id="reviewsTableWrap"></div>
           </div>
         </section>
 
@@ -193,7 +244,7 @@
             <div class="panel-header">
               <div>
                 <h2>Users &amp; Role Access</h2>
-                <p>Manage registered accounts, grant or revoke admin access, and suspend abusive accounts.</p>
+                <p>Open any account to see its orders and reviews, make it active or inactive, send a password reset email, or give admin access.</p>
               </div>
             </div>
             <div class="panel-toolbar">
@@ -206,7 +257,7 @@
                 <select class="admin-select" id="userStatusFilter" aria-label="Filter by status">
                   <option value="All">All statuses</option>
                   <option value="active">Active</option>
-                  <option value="suspended">Suspended</option>
+                  <option value="suspended">Inactive</option>
                 </select>
               </div>
               <input class="admin-input" id="userSearchInput" type="search" placeholder="Search by name or email...">
@@ -256,7 +307,7 @@
               <div class="panel-header">
                 <div>
                   <h2>Newsletter Subscribers</h2>
-                  <p>Verified subscribers stored in Firestore.</p>
+                  <p>Verified subscribers stored in the store database.</p>
                 </div>
                 <button class="btn-xs" id="exportSubscribersCsvBtn" type="button">Export CSV</button>
               </div>
@@ -362,8 +413,9 @@
             <input id="prodStock" name="stock" type="number" min="0" max="100000" required>
           </label>
           <label>
-            Rating
+            Star rating
             <input id="prodRating" name="rating" type="text" required maxlength="8" value="4.8">
+            <span class="cell-sub">Updated automatically when you approve reviews.</span>
           </label>
           <label>
             Badge (optional)
@@ -374,9 +426,29 @@
             <span>Visible on storefront</span>
           </label>
           <label class="full-width">
-            Image URL or Unsplash photo ID
-            <input id="prodImage" name="image" type="text" required maxlength="500" placeholder="photo-1617038220319-276d3cfab638 or https://...">
-            <div class="image-presets">
+            Description (optional)
+            <textarea class="admin-textarea" id="prodDescription" name="description" maxlength="1000" placeholder="Material, size, care tips — shown to customers on the product page."></textarea>
+          </label>
+          <div class="full-width photo-manager">
+            <div class="photo-manager-head">
+              <span>Product photos <small>(the first photo is the main one shown in the shop)</small></span>
+              <label class="primary-btn photo-upload-btn">
+                Upload photos
+                <input id="prodPhotoUpload" type="file" accept="image/*" multiple hidden>
+              </label>
+            </div>
+            <div class="photo-grid" id="prodPhotoGrid"></div>
+            <p class="cell-sub" id="prodPhotoStatus"></p>
+            <details class="photo-link-box">
+              <summary>Or add a photo from a web link</summary>
+              <div class="photo-link-row">
+                <input class="admin-input" id="prodImageLink" type="text" maxlength="500" placeholder="https://... or an Unsplash photo ID">
+                <button class="btn-xs" id="addImageLinkBtn" type="button">Add photo</button>
+              </div>
+            </details>
+            <input id="prodImage" name="image" type="hidden">
+            <div class="image-presets" aria-label="Sample photos">
+              <span class="cell-sub">Sample photos:</span>
               <button class="image-preset-btn" type="button" data-preset-img="photo-1617038220319-276d3cfab638">Kundan Set</button>
               <button class="image-preset-btn" type="button" data-preset-img="photo-1535632066927-ab7c9ab60908">Earrings</button>
               <button class="image-preset-btn" type="button" data-preset-img="photo-1599643478518-a784e5dc4c8f">Necklace</button>
@@ -384,7 +456,7 @@
               <button class="image-preset-btn" type="button" data-preset-img="photo-1611591437281-460bfbe1220a">Bracelet</button>
               <button class="image-preset-btn" type="button" data-preset-img="photo-1630019852942-f89202989a59">Hoops</button>
             </div>
-          </label>
+          </div>
         </div>
         <p class="auth-error" id="productFormError" role="alert"></p>
         <div class="modal-actions">
@@ -410,6 +482,69 @@
         <button class="primary-btn" id="confirmProceedBtn" type="button">Confirm</button>
       </div>
     </div>
+  </dialog>
+
+  <!-- User Account Dialog -->
+  <dialog class="account-dialog dialog-wide" id="userDetailDialog" aria-labelledby="userDetailTitle">
+    <div class="checkout-content">
+      <div class="account-header">
+        <div>
+          <h2 id="userDetailTitle">Customer account</h2>
+          <p class="account-subtitle" id="userDetailSubtitle"></p>
+        </div>
+        <button class="dialog-close" id="closeUserDetail" type="button" aria-label="Close account details">×</button>
+      </div>
+      <div class="order-meta-grid" id="userMetaGrid"></div>
+      <div class="user-actions" id="userActions"></div>
+      <label class="user-note-label">
+        Private admin note <span class="cell-sub">(only admins can see this)</span>
+        <textarea class="admin-textarea" id="userAdminNote" maxlength="500" placeholder="e.g. Prefers evening delivery. Returned an order in March."></textarea>
+      </label>
+      <div class="modal-actions" style="justify-content: flex-start; margin-top: 8px;">
+        <button class="btn-xs" id="saveUserNoteBtn" type="button">Save note</button>
+      </div>
+      <h3 class="user-section-title">Orders</h3>
+      <div id="userOrdersWrap"></div>
+      <h3 class="user-section-title">Reviews</h3>
+      <div id="userReviewsWrap"></div>
+    </div>
+  </dialog>
+
+  <!-- Review Reply Dialog -->
+  <dialog class="account-dialog" id="reviewReplyDialog" aria-labelledby="reviewReplyTitle">
+    <div class="account-content">
+      <div class="account-header">
+        <div>
+          <h2 id="reviewReplyTitle">Reply to review</h2>
+          <p class="account-subtitle" id="reviewReplySubtitle">Your reply is shown under the review on the store.</p>
+        </div>
+        <button class="dialog-close" id="closeReviewReply" type="button" aria-label="Close reply">×</button>
+      </div>
+      <blockquote class="review-quote" id="reviewReplyQuote"></blockquote>
+      <textarea class="admin-textarea" id="reviewReplyInput" maxlength="500" placeholder="Thank you for your lovely review!"></textarea>
+      <div class="modal-actions">
+        <button class="secondary-btn" id="cancelReviewReply" type="button">Cancel</button>
+        <button class="primary-btn" id="saveReviewReply" type="button">Save reply</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Simple Input Dialog (replaces window.prompt) -->
+  <dialog class="account-dialog" id="inputDialog" aria-labelledby="inputDialogTitle">
+    <form class="account-content" id="inputDialogForm" method="dialog">
+      <div class="account-header">
+        <div>
+          <h2 id="inputDialogTitle">Enter a value</h2>
+          <p class="account-subtitle" id="inputDialogMessage"></p>
+        </div>
+        <button class="dialog-close" id="closeInputDialog" type="button" aria-label="Close">×</button>
+      </div>
+      <div id="inputDialogField"></div>
+      <div class="modal-actions">
+        <button class="secondary-btn" id="inputDialogCancel" type="button">Cancel</button>
+        <button class="primary-btn" id="inputDialogOk" type="submit">Apply</button>
+      </div>
+    </form>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

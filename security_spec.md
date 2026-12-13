@@ -1,23 +1,39 @@
-# Firestore Security Specification (`jwelforyou`)
+# Database Security Specification (`jwelforyou`, Supabase)
 
-## 1. Data Invariants
-1. **Product Integrity**: Only verified administrators can create, update, or delete `/products/{productId}` records. Inactive products cannot be listed or read by non-admin users.
-2. **PII & Role Isolation**: User profiles (`/users/{userId}`) contain PII (`email`, `name`) and are readable only by the profile owner or an admin. Self-registration forces `role == 'customer'` and `status == 'active'`; users cannot escalate `role` or un-suspend themselves.
-3. **Trusted Admin Grants**: Admin privileges come exclusively from the verified bootstrap email (`bhavnasarile007@gmail.com`) or an existing `/admins/{uid}` document. Tokens without `email_verified == true` are rejected.
-4. **Order Ownership & Immutability**: Orders (`/orders/{orderId}`) must bind `userId == request.auth.uid`, `status == 'placed'`, `stockDeducted == false`, and server timestamps (`request.time`). Customers cannot mutate order totals, customer addresses after creation, or status beyond cancelling a `placed` order.
-5. **Order Line-Item Master Gate**: `/orders/{orderId}/items/{itemId}` enforces relational sync (`get` / `getAfter`) with its parent order so only the order owner or an admin can read items, and only the order owner can create them atomically.
-6. **Settings & Subscribers**: Store settings (`/settings/{settingId}`) are readable by ID for storefront configuration and writable only by admins. Newsletter subscribers (`/subscribers/{subscriberId}`) cannot be listed by non-admins.
+The database schema, row-level security (RLS) policies, guard triggers and server-side functions are in
+`supabase/migrations/20261213000000_init.sql`. The checks below are run by `npm run test:db`
+(`supabase/tests/security.test.mjs`).
 
-## 2. The "Dirty Dozen" Attack Payloads
-1. **Shadow Update on Product**: `{ name: "Ring", ..., isFeaturedHack: true }` — rejected by `hasOnly(...)`.
-2. **Unverified Admin Email Spoof**: Token with `email: "bhavnasarile007@gmail.com"` and `email_verified: false` — rejected by `isVerifiedUser()`.
-3. **Self-Role Escalation on Registration**: `POST /users/{uid}` with `{ role: "admin", status: "active" }` by non-admin — rejected by `role == 'customer'`.
-4. **Profile Update Role Tampering**: `PATCH /users/{uid}` changing `role` from `"customer"` to `"admin"` — rejected by `affectedKeys().hasOnly(['name', 'photoURL', 'updatedAt'])` and `incoming().role == existing().role`.
-5. **Other User PII Scraping**: `LIST /users` or `GET /users/{otherUid}` by a customer — rejected by `isAdmin()` / `request.auth.uid == userId`.
-6. **Order Identity Spoofing**: `CREATE /orders/{id}` with `userId: "victim-uid"` — rejected by `incoming().userId == request.auth.uid`.
-7. **Order Status Shortcutting**: `CREATE /orders/{id}` with `status: "delivered"` or `stockDeducted: true` — rejected by `incoming().status == 'placed'` and `incoming().stockDeducted == false`.
-8. **Post-Confirmation Customer Tampering**: `UPDATE /orders/{id}` by owner changing `total: 1` or cancelling after `status == 'shipped'` — rejected by `existing().status == 'placed'` and `affectedKeys().hasOnly(['status', 'updatedAt'])`.
-9. **Resource Poisoning / Oversized ID**: `CREATE /products/<1500-char-id>` — rejected by `isValidId()` (`<= 128` chars, `^[a-zA-Z0-9_-]+$`).
-10. **Client Timestamp Forgery**: `CREATE /orders/{id}` with backdated `createdAt` — rejected by `incoming().createdAt == request.time`.
-11. **Orphaned Order Item Injection**: `CREATE /orders/nonexistent/items/i1` — rejected by parent order `exists` / `getAfter` Master Gate.
-12. **Suspended Account Order Bypass**: `CREATE /orders/{id}` when `/users/{uid}.status == 'suspended'` — rejected by `isActiveUser()`.
+## 1. Data invariants
+
+1. **Product integrity:** only verified administrators can create, update or delete `products`. Hidden products (`active = false`) are invisible to everyone except admins. Column checks enforce the category list, price ranges, `oldPrice >= price`, ID format and text lengths.
+2. **PII and role isolation:** `profiles` (name, email) are readable only by the owner or an admin. A profile is created automatically on sign-up as `customer` / `active`. Customers can change only `name`, `photoURL`, `providers` and `lastLoginAt` (always set to the server time). `role`, `status` and `adminNote` are admin-only.
+3. **Trusted admin grants:** `is_admin()` is true only for a confirmed email that is listed in `store_owners` or has a row in `admins`. Owner emails (`bhavnasarile007@gmail.com`, `dynoaryan@gmail.com`) live only in the `store_owners` table: RLS is on with no policies and no grants, so browsers can neither read nor change it, and emails are stored trimmed and lower-cased. No admin email is kept in browser code or in the Node server; the admin console learns which accounts are owners from `admin_owner_uids()`, which only admins can call. `admins` rows are written only by `admin_set_role()`, which refuses changes to owners and to yourself. Owners and your own account cannot be made inactive, have their role changed, or be deleted.
+4. **Orders are server-priced:** there is no insert policy on `orders` or `order_items`. Orders are created only by `place_order()`, which takes the bag (product IDs and quantities) and delivery details, reads names and prices from `products`, checks that each product is visible and in stock, checks quantities (1–10) and that the account is verified and active and COD is enabled, then writes the order and its line items in one transaction.
+5. **Order immutability:** customers can only change their own order's `status` from `placed` to `cancelled`. Admins can only change `status`, `stockDeducted` and `notes`. `admin_confirm_order()` deducts stock exactly once.
+6. **Line items:** readable only by the order owner or an admin. They are deleted together with their order.
+7. **Reviews:** one review per customer per product (`id = productId_userId`, enforced). New reviews and author edits always become `pending`, and authors can't set `adminReply`. Admins can only change `status` and `adminReply`. The public sees only `approved` reviews. Inactive customers can't write or edit reviews. A trigger keeps each product's `rating` and `reviewCount` in step with its approved reviews.
+8. **Photo uploads (`POST /api/uploads`):** the Node server checks the Supabase access token with Supabase Auth (`/auth/v1/user`), requires a confirmed email, and checks admin status with `is_admin()` using the caller's own token. Only JPEG, PNG or WebP files (checked by their first bytes) up to 5 MB are stored, under random UUID names.
+9. **Settings and subscribers:** `settings` is public to read and admin-only to write. `subscribers` can be inserted only by the signed-in customer for themselves, and only admins can list, change or remove them.
+10. **Server timestamps:** `createdAt`, `updatedAt` and `lastLoginAt` are always set by database triggers; values sent by the browser are ignored.
+
+## 2. Attack payloads (all rejected; see `npm run test:db`)
+
+1. Customer inserts or edits a product → RLS: `is_admin()`.
+2. Unconfirmed account using the owner's email → `is_admin()` requires `email_confirmed_at`.
+3. Customer sets own `role = 'admin'` or writes `adminNote` → `guard_profile_update`.
+4. Customer lists other profiles → RLS returns only their own row.
+5. Customer inserts an order directly, or with someone else's `userId` → no insert policy; only `place_order()`.
+6. Tampered prices or total → `place_order()` ignores client prices and uses `products`.
+7. Ordering hidden or unknown products, more than in stock, or more than 10 → rejected by `place_order()`.
+8. Customer changes `total`, or cancels a confirmed order → `guard_order_update`.
+9. Bad product ID, bad phone or PIN code, oversized text → column `CHECK` constraints.
+10. Inactive (`suspended`) customer orders or edits a review → `is_active_user()`.
+11. Self-approved review (`status = 'approved'` on insert) → forced to `pending`.
+12. Review written under another customer's ID → RLS `id = productId || '_' || auth.uid()`.
+13. Author sets the store reply → `guard_review_write`.
+14. Admin rewrites a customer's review text → `guard_review_write`.
+15. Guest reads pending reviews → RLS shows only `approved`.
+16. Non-admin calls `admin_set_role` / `admin_confirm_order` → rejected inside the function; `anon` has no execute grant.
+17. A new admin revokes the store owner → `admin_set_role()` refuses.
+18. Unauthenticated photo upload → `requireAdmin()` returns 401/403.
