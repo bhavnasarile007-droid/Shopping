@@ -6,15 +6,13 @@
     "node": ">=20.6"
   },
   "scripts": {
-    "dev": "node server.js",
-    "start": "node server.js",
-    "build": "node --check server.js && node --check app.js && node --check admin.js && node --check supabase-client.js",
+    "dev": "npx --yes serve@14 -l 3000 .",
+    "start": "npm run dev",
+    "build": "node --check app.js && node --check admin.js && node --check supabase-client.js && node --check supabase-config.js && node --check hero-particles.js",
     "lint": "npm run build",
-    "test:db": "node supabase/tests/security.test.mjs"
-  },
-  "dependencies": {
-    "dotenv": "^18.0.10",
-    "nodemailer": "^10.6.3"
+    "test:db": "node supabase/tests/security.test.mjs",
+    "deploy:functions": "npx --yes supabase functions deploy order-notify --project-ref zpcjudbztnspdtpsebfk",
+    "deploy:db": "npx --yes supabase db push"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3"

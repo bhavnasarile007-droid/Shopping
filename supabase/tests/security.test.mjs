@@ -31,6 +31,23 @@ await db.exec(`
     $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
   grant usage on schema auth to anon, authenticated;
   grant execute on all functions in schema auth to anon, authenticated;
+
+  -- Minimal stand-in for Supabase Storage.
+  create schema storage;
+  create table storage.buckets (
+    id text primary key, name text not null, public boolean default false,
+    file_size_limit bigint, allowed_mime_types text[]
+  );
+  create table storage.objects (
+    id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id),
+    name text not null, owner uuid default auth.uid()
+  );
+  alter table storage.objects enable row level security;
+  grant usage on schema storage to anon, authenticated;
+  grant select on storage.buckets to anon, authenticated;
+  grant select, insert, update, delete on storage.objects to anon, authenticated;
+  create policy public_bucket_read on storage.objects for select
+    using (exists (select 1 from storage.buckets b where b.id = bucket_id and b.public));
 `);
 await db.exec(migration);
 console.log("Migration applied OK\n");
@@ -215,6 +232,37 @@ await expectOk("look-alike unconfirmed email is not admin", () => as("00000000-0
   () => q("select public.is_admin() a")), r => r.rows[0].a === false);
 await expectOk("table normalises typed emails", () => q(`insert into public.store_owners (email) values ('  New.Owner@Example.com ') returning email`),
   r => r.rows[0].email === "new.owner@example.com");
+
+console.log("\nProduct photos (Storage)");
+await expectOk("product-images bucket is public, 5 MB, images only", () => q(`select public, file_size_limit, allowed_mime_types from storage.buckets where id='product-images'`),
+  r => r.rows[0]?.public === true && Number(r.rows[0].file_size_limit) === 5242880 && r.rows[0].allowed_mime_types.length === 3);
+await expectOk("admin uploads a photo", () => owner(() => q(`insert into storage.objects (bucket_id, name) values ('product-images', 'products/a.jpg')`)), r => r.affectedRows === 1);
+await expectDenied("customer uploads a photo", () => other(() => q(`insert into storage.objects (bucket_id, name) values ('product-images', 'products/b.jpg')`)));
+await expectDenied("anon uploads a photo", () => anon(() => q(`insert into storage.objects (bucket_id, name) values ('product-images', 'products/c.jpg')`)));
+await expectDenied("customer deletes a photo", () => other(() => q(`delete from storage.objects where name='products/a.jpg'`)), none);
+await expectDenied("customer overwrites a photo", () => other(() => q(`update storage.objects set name='products/x.jpg' where name='products/a.jpg'`)), none);
+await expectOk("anon can see the photo", () => anon(() => q(`select name from storage.objects where bucket_id='product-images'`)), r => r.rows.length === 1);
+await expectOk("admin deletes a photo", () => owner(() => q(`delete from storage.objects where name='products/a.jpg'`)), r => r.affectedRows === 1);
+
+console.log("\nNewsletter (guests)");
+await expectOk("anon subscribes", () => anon(() => q(`select public.subscribe_newsletter('  Guest@Example.com ')`)));
+await expectOk("anon subscribes twice (ignored)", () => anon(() => q(`select public.subscribe_newsletter('guest@example.com')`)));
+await expectDenied("anon subscribes a bad email", () => anon(() => q(`select public.subscribe_newsletter('not-an-email')`)));
+await expectDenied("anon reads the signup list", () => anon(() => q(`select * from public.newsletter_signups`)));
+await expectDenied("anon inserts directly", () => anon(() => q(`insert into public.newsletter_signups (email) values ('x@example.com')`)));
+await expectOk("customer can't read the signup list", () => other(() => q(`select * from public.newsletter_signups`)), r => r.rows.length === 0);
+await expectOk("admin reads one normalised signup", () => owner(() => q(`select email from public.newsletter_signups`)),
+  r => r.rows.length === 1 && r.rows[0].email === "guest@example.com");
+await expectDenied("customer deletes a signup", () => other(() => q(`delete from public.newsletter_signups`)), none);
+await expectOk("admin removes a signup", () => owner(() => q(`delete from public.newsletter_signups where email='guest@example.com'`)), r => r.affectedRows === 1);
+
+console.log("\nOrder email bookkeeping");
+await expectDenied("customer marks own order as emailed", () => cust(() => q(`update public.orders set "notifiedAt"=now() where id=$1`, [orderId])));
+await expectDenied("admin marks order as emailed", () => owner(() => q(`update public.orders set "notifiedAt"=now() where id=$1`, [orderId])));
+await expectOk("service role (Edge Function) marks order as emailed", async () => {
+  await q("select set_config('request.jwt.claims', '', false)"); // service role: no signed-in user
+  return q(`update public.orders set "notifiedAt"=now() where id=$1 and "notifiedAt" is null`, [orderId]);
+}, r => r.affectedRows === 1);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

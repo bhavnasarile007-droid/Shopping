@@ -7,7 +7,6 @@ import {
   friendlyAuthError,
   formatDateTime,
   formatInr,
-  getAccessToken,
   logDbError,
   logOutUser,
   onAuthStateChanged,
@@ -22,7 +21,7 @@ import {
   syncUserProfile,
   unwrap,
   updatePassword
-} from "/supabase-client.js";
+} from "./supabase-client.js";
 
 let products = [...DEFAULT_PRODUCTS];
 let storeSettings = { ...DEFAULT_SETTINGS };
@@ -635,42 +634,13 @@ checkoutForm.addEventListener("submit", async event => {
   const orderNumber = placed.orderNumber;
   const total = Number(placed.total);
 
-  // Best-effort notification to server.js for local backup log + SMTP email if configured
+  // Best-effort email to the store (Supabase Edge Function "order-notify"). The order is already saved.
   let emailNotice = "";
   try {
-    const idToken = await getAccessToken();
-    const res = await fetch("/api/orders", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${idToken}`
-      },
-      body: JSON.stringify({
-        orderId: placed.id,
-        orderNumber,
-        customer: {
-          name: String(formData.get("name") || "").trim(),
-          phone: phoneDigits,
-          address: String(formData.get("address") || "").trim(),
-          city: String(formData.get("city") || "").trim(),
-          state: String(formData.get("state") || "").trim(),
-          pincode
-        },
-        items: entries.map(e => ({
-          id: e.product.id,
-          name: e.product.name,
-          unitPrice: Number(e.product.price),
-          quantity: e.quantity
-        })),
-        paymentMethod: "cod"
-      })
-    });
-    if (res.ok) {
-      const result = await res.json();
-      if (result.emailSent) emailNotice = " Store email notification sent.";
-    }
+    const { data } = await supabase.functions.invoke("order-notify", { body: { orderId: placed.id } });
+    if (data?.emailSent) emailNotice = " Store email notification sent.";
   } catch {
-    // Non-blocking notification failure
+    // Non-blocking: the order is in the database and visible in the admin console.
   }
 
   cartItems.clear();
@@ -728,11 +698,7 @@ document.getElementById("subscribeForm").addEventListener("submit", async event 
         { onConflict: "id", ignoreDuplicates: true }
       ));
     }
-    await fetch("/api/subscribers", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email })
-    });
+    unwrap(await supabase.rpc("subscribe_newsletter", { p_email: email }));
     showToast("You’re on the list — lovely things are on their way!");
     form.reset();
   } catch (error) {

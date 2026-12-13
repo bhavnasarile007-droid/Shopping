@@ -1,4 +1,5 @@
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./supabase-config.js";
 
 // Who is a store owner or admin is decided only by Supabase (public.store_owners,
 // public.admins and is_admin()). No admin emails are kept in browser code.
@@ -127,19 +128,13 @@ export const OperationType = Object.freeze({
   WRITE: "write"
 });
 
-// The project URL and public (anon) key come from the store server's .env.
-const cfgResponse = await fetch("/supabase-config.json", { cache: "no-store" });
-if (!cfgResponse.ok) {
-  throw new Error("Could not load Supabase configuration.");
-}
-const supabaseConfig = await cfgResponse.json();
-if (!supabaseConfig.url || !supabaseConfig.anonKey) {
-  throw new Error("Supabase is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY in .env and restart the server.");
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  throw new Error("Supabase is not configured. Fill in supabase-config.js.");
 }
 
 // Implicit flow (the default) so email links work even when opened in a different browser or device,
 // e.g. a password reset sent by an admin, or a sign-up confirmed on a phone.
-export const supabase = createClient(supabaseConfig.url, supabaseConfig.anonKey, {
+export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
 
@@ -280,8 +275,9 @@ export function formatDateTime(value) {
   }).format(date);
 }
 
-function siteUrl(path = "/") {
-  return new URL(path, window.location.origin).href;
+/** The storefront's home page, also when the site lives in a sub-folder (e.g. GitHub Pages). */
+function siteUrl() {
+  return new URL("./", window.location.href).href.replace(/admin\/?$/, "");
 }
 
 /** Sends the visitor to Google, then back to the current page signed in. */
@@ -314,7 +310,7 @@ export async function createEmailAccount(name, email, password) {
     password,
     options: {
       data: { full_name: (name || "").trim().slice(0, 80) },
-      emailRedirectTo: siteUrl("/")
+      emailRedirectTo: siteUrl()
     }
   });
   if (error) throw error;
@@ -331,7 +327,7 @@ export async function resendVerificationEmail(email) {
   const { error } = await supabase.auth.resend({
     type: "signup",
     email,
-    options: { emailRedirectTo: siteUrl("/") }
+    options: { emailRedirectTo: siteUrl() }
   });
   if (error) throw error;
 }
@@ -346,7 +342,7 @@ export async function refreshCurrentUser() {
 
 /** Emails a password reset link. Works for customers and for admins resetting a customer. */
 export async function sendResetEmail(email) {
-  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: siteUrl("/") });
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: siteUrl() });
   if (error) throw error;
 }
 
@@ -383,10 +379,11 @@ export function friendlyAuthError(error) {
 
 const MAX_UPLOAD_EDGE = 1600;
 
-/** Shrinks a photo in the browser (max 1600px, JPEG) and uploads it to the store server. Admin only. */
+const PRODUCT_IMAGE_BUCKET = "product-images";
+
+/** Shrinks a photo in the browser (max 1600px, JPEG) and uploads it to Supabase Storage. Admin only. */
 export async function uploadProductImage(file) {
-  const accessToken = await getAccessToken();
-  if (!accessToken) throw new Error("Sign in again to upload photos.");
+  if (!(await getAccessToken())) throw new Error("Sign in again to upload photos.");
   if (!file || !/^image\/(jpeg|png|webp|gif|heic|heif)$/i.test(file.type)) {
     throw new Error(`"${file?.name || "File"}" is not a photo. Use JPG, PNG or WebP.`);
   }
@@ -405,16 +402,20 @@ export async function uploadProductImage(file) {
   const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.86));
   if (!blob) throw new Error("The photo could not be prepared for upload.");
 
-  const response = await fetch("/api/uploads", {
-    method: "POST",
-    headers: { "Content-Type": "image/jpeg", Authorization: `Bearer ${accessToken}` },
-    body: blob
+  if (blob.size > 5 * 1024 * 1024) throw new Error("Photos must be smaller than 5 MB.");
+
+  const path = `products/${crypto.randomUUID()}.jpg`;
+  const { error } = await supabase.storage.from(PRODUCT_IMAGE_BUCKET).upload(path, blob, {
+    contentType: "image/jpeg",
+    cacheControl: "31536000",
+    upsert: false
   });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || typeof result.url !== "string") {
-    throw new Error(result.error || "Upload failed. Is the store server running?");
+  if (error) {
+    throw new Error(/row-level security|unauthorized|403/i.test(error.message)
+      ? "Only store administrators can upload photos."
+      : `Upload failed: ${error.message}`);
   }
-  return result.url;
+  return supabase.storage.from(PRODUCT_IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
 /**

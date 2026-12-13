@@ -51,7 +51,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // Density scales with area, capped to keep it light.
-    const target = Math.min(250, Math.round((width * height) / 3000));
+    const target = Math.min(70, Math.round((width * height) / 9000));
     while (particles.length < target) particles.push(makeParticle(true));
     particles.length = target;
     if (reduceMotion.matches) draw(0);

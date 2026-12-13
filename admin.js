@@ -15,7 +15,7 @@ import {
   syncUserProfile,
   unwrap,
   uploadProductImage
-} from "/supabase-client.js";
+} from "./supabase-client.js";
 
 const CATEGORIES = ["Necklaces", "Earrings", "Rings", "Bracelets", "Sets", "Anklets"];
 const PROVIDER_LABELS = { "google.com": "Google", password: "Email & password" };
@@ -265,6 +265,19 @@ async function loadAllAdminData() {
     state.subscribers = unwrap(await supabase.from("subscribers").select("*").order("createdAt", { ascending: false }).limit(500));
   } catch (error) {
     reportError(error, OperationType.LIST, "subscribers");
+  }
+
+  try {
+    // Visitors who joined the newsletter without an account.
+    const known = new Set(state.subscribers.map(s => s.email.toLowerCase()));
+    const guests = unwrap(await supabase.from("newsletter_signups").select("*").order("createdAt", { ascending: false }).limit(500));
+    state.subscribers = state.subscribers.concat(
+      guests
+        .filter(g => !known.has(g.email))
+        .map(g => ({ id: `guest:${g.email}`, email: g.email, status: "guest", createdAt: g.createdAt, guest: true }))
+    );
+  } catch (error) {
+    reportError(error, OperationType.LIST, "newsletter_signups");
   }
 
   try {
@@ -722,7 +735,7 @@ function renderSettingsAndSubscribers() {
 
   const wrap = document.getElementById("subscribersTableWrap");
   if (!state.subscribers.length) {
-    wrap.innerHTML = `<div class="admin-empty"><p>No signed-in newsletter subscribers recorded yet.</p></div>`;
+    wrap.innerHTML = `<div class="admin-empty"><p>No newsletter subscribers recorded yet.</p></div>`;
     return;
   }
 
@@ -740,13 +753,13 @@ function renderSettingsAndSubscribers() {
         ${state.subscribers.map(sub => `
           <tr>
             <td><div class="cell-main">${escapeHtml(sub.email)}</div></td>
-            <td><span class="status-text status-${sub.status === "active" ? "active" : "cancelled"}">${escapeHtml(sub.status)}</span></td>
+            <td><span class="status-text status-${sub.status === "active" || sub.guest ? "active" : "cancelled"}">${escapeHtml(sub.status)}</span></td>
             <td><span class="cell-sub">${escapeHtml(formatDateTime(sub.createdAt))}</span></td>
             <td class="num">
               <div class="table-actions">
-                <button class="btn-xs" type="button" data-toggle-sub="${escapeHtml(sub.id)}">
+                ${sub.guest ? "" : `<button class="btn-xs" type="button" data-toggle-sub="${escapeHtml(sub.id)}">
                   ${sub.status === "active" ? "Unsubscribe" : "Reactivate"}
-                </button>
+                </button>`}
                 <button class="btn-xs danger" type="button" data-delete-sub="${escapeHtml(sub.id)}">Remove</button>
               </div>
             </td>
@@ -1681,7 +1694,9 @@ document.body.addEventListener("click", async event => {
     const sub = state.subscribers.find(s => s.id === delSubBtn.dataset.deleteSub);
     if (!sub) return;
     try {
-      unwrap(await supabase.from("subscribers").delete().eq("id", sub.id));
+      unwrap(sub.guest
+        ? await supabase.from("newsletter_signups").delete().eq("email", sub.email)
+        : await supabase.from("subscribers").delete().eq("id", sub.id));
       showToast(`Removed ${sub.email}`);
       await loadAllAdminData();
     } catch (error) {
