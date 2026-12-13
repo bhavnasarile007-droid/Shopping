@@ -35,9 +35,9 @@ Then open `http://localhost:3000`. `npm.cmd run test:db` checks the database sec
 
 ## Deploy
 
-The site is the files in this folder: `index.html`, `admin.html`, `404.html`, `*.css`, `*.js`. No build step.
+`npm run build` checks the scripts and copies only the website files (`index.html`, `admin.html`, `404.html`, `*.css`, the site's `*.js`) into `dist/`. Nothing is compiled.
 
-- **Netlify / Vercel:** import the repository, leave the build command empty, and use the repository root as the publish/output directory.
+- **Netlify / Vercel:** import the repository. `netlify.toml` and `vercel.json` already set the build command (`npm run build`) and the publish folder (`dist`).
 - **GitHub Pages:** Settings → Pages → Deploy from a branch → root folder.
 
 `supabase-config.js` holds the project URL and the publishable key. Both are meant to be public; the database rules protect the data. Never put the `service_role` / secret key in any file here.

@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "npx --yes serve@14 -l 3000 .",
     "start": "npm run dev",
-    "build": "node --check app.js && node --check admin.js && node --check supabase-client.js && node --check supabase-config.js && node --check hero-particles.js",
+    "build": "node scripts/build.mjs",
     "lint": "npm run build",
     "test:db": "node supabase/tests/security.test.mjs",
     "deploy:functions": "npx --yes supabase functions deploy order-notify --project-ref zpcjudbztnspdtpsebfk",
