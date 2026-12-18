@@ -1,8 +1,18 @@
-# jwelforyou admin guide
+# ShinningStones admin guide
 
 Open the admin console at `admin.html` on the store's address (for example `http://localhost:3000/admin.html`) and sign in with an administrator account.
 
 The **Overview** page shows a "Needs your attention" bar. Click any item in it (new orders, reviews waiting for approval, low stock) to jump straight to it.
+
+## UPI payments
+
+Customers choose **UPI** or **Cash on Delivery** at checkout. A UPI order shows `UPI` next to it under **Orders**.
+
+- After placing a UPI order, the customer sees the amount, an **Open UPI app** button (on phones) and the store's QR code. They pay to `7666493759-ldae@ibl` and are asked to write the order number (for example `JWL-1A2B3C4D`) in the payment note.
+- The website can't see UPI payments. Before you **confirm** a UPI order, check your PhonePe (or bank) app for a payment of the right amount with that order number. Cancel orders that are never paid.
+- If a customer cancels an order they already paid for, refund it from your UPI app.
+- **Settings → Enable Cash on Delivery** now pauses Cash on Delivery only. Customers can still order and pay by UPI while it is off.
+- The UPI ID and QR code are in the website files: `UPI_ID` in `app.js`, the same ID in `supabase/functions/order-notify/index.ts`, and the picture `upi-qr.jpg`. Change all three together if the account changes.
 
 ## Inventory
 
@@ -34,6 +44,74 @@ Customers can review products after signing in. New reviews wait in **Reviews �
 
 If a customer edits their review, it goes back to "Waiting for approval".
 
+## Marketing → Campaigns (popups, bars and banners)
+
+**Marketing → Campaigns** shows offers on the shop: a popup, a strip across the top or bottom, a banner on the home page, a small card in the corner or a full-screen offer. You don't need a developer, and changes appear without redeploying the site.
+
+**Make one:** click **New campaign** and follow the 8 steps. You can click any step at the top to jump back. **Save draft** keeps your work without showing it to anyone.
+
+1. **Format:** how the offer appears.
+2. **Template:** a ready-made design (festive, first order, new arrivals, limited time, clearance, free delivery, product launch), or start blank. You can change everything afterwards.
+3. **Content:** the headline, text, picture (upload JPG, PNG or WebP up to 5 MB), the discount line and the buttons. A button can open the home page, a collection, a product, the shipping/returns/about pages or a page address on this site, or apply the offer's code. To show a code, link a **shared** promo code from **Promo codes**. The bag still checks the code the normal way, so an expired or used-up code is never applied, and a campaign whose code stops working hides itself.
+4. **Appearance:** colours (or a gradient), font, sizes, button style, rounded corners, width, position, picture placement, animation and how dark the background behind a popup gets. **In dark mode** decides whether your colours stay as they are or follow the shop's dark theme.
+5. **Who & where:**
+   - **When it appears:** as the page opens, after a few seconds, after scrolling part of the page, when the visitor is about to leave (computers only), after viewing some products, or after adding to the bag.
+   - **Who sees it:** everyone or new/returning visitors, signed in or not, phone or computer, with or without items in the bag.
+   - **Which pages:** every page, or the home page, collections, products, the bag, the information pages or particular page addresses.
+6. **Schedule:** start and end dates (India time, IST); leave them empty to start now and run until you stop it.
+   - **How often:** once per visit, only once ever, at most once every N hours, or on every page.
+   - **Limits:** the most times one visitor sees it, and whether it stops after they close it or click it.
+   - **Priority:** 0–100. When two popups could appear together, only the higher priority one shows.
+7. **Preview:** shows the campaign on a copy of the shop, as a computer or a phone, in light or dark mode. **Play again** replays the animation. Previews are never shown to customers.
+8. **Publish:** a checklist shows anything missing. **Publish now** (or **Schedule**, if it starts later) makes it live.
+
+**Status:**
+
+- **Draft:** not published yet.
+- **Scheduled:** published, starts later.
+- **Active:** showing now.
+- **Paused:** stopped by you. **Resume** to show it again.
+- **Expired:** its end date has passed.
+- **Archived:** put away. **Restore** to bring it back as a draft.
+
+If a campaign's promo code stops working (it ends, runs out or is revoked), the campaign is hidden from visitors and its row shows a warning.
+
+Campaigns start and end by themselves at the times you set; there's nothing to switch on. Active and scheduled campaigns can't be deleted. Pause or archive them first. **Duplicate** copies a campaign as a new draft. If two active popups could appear on the same page, the list shows a warning.
+
+**Results:** the boxes at the top and the **Results** button on each campaign show, for the dates you choose:
+
+- how often it was seen and by how many different visitors;
+- clicks, click rate and how many people closed it;
+- codes copied or applied;
+- orders and revenue from visitors who clicked it, copied or applied its code within the 7 days before ordering (cancelled orders don't count);
+- how many orders used its promo code.
+
+A campaign is counted once per visit, and repeats are ignored.
+
+**Built-in limits to protect shoppers:**
+
+- Nothing ever covers the bag, checkout or payment. A campaign waits until they're closed.
+- A visitor sees at most 3 popups per visit, at least 2 minutes apart, and none after they order.
+- Text is shown as plain text, and buttons only go to pages on this shop.
+
+## Promo codes and discounts
+
+The **Promo codes** tab (under Marketing) is where discount offers and their codes live. A discount campaign is one discount offer, such as "10% off, up to ₹200, on orders of ₹999 or more". Customers type its promo code in their bag.
+
+1. **New campaign:** choose a percentage (1–90%, with an optional largest discount) or a fixed amount off. Set the minimum order (the items total; for a fixed amount it must be more than the discount), how many times each customer may use the offer, and an optional end date. New campaigns are **drafts**: their codes don't work yet.
+2. **Codes → Issue codes:** either one code you choose (for example `DIWALI25`, shared by many customers, with a total number of uses), or up to 500 random codes at a time (for example `K7QF2-MZ9RA`, usually one use each). Copy them or download them as CSV right away.
+3. **Start:** the campaign's active codes work at checkout straight away. Once running, the discount can't be changed, but you can rename it, edit the notes or change the end date. You can keep issuing codes while it runs.
+4. **Revoke** a single code (for example if it was shared somewhere it shouldn't be). It stops working at once.
+5. **Close:** ends the campaign for good and revokes all its remaining codes at once. A closed campaign can't be restarted; create a new one instead.
+
+Good to know:
+
+- Revoking and closing are permanent, and a code can never be issued again, even after it is revoked.
+- Orders already placed keep their discount. The order shows the code and the amount taken off, as do the order emails and the orders CSV.
+- If a customer cancels an order that used a code, the use is given back. Such an order can't be reopened; the customer places a new order instead.
+- A campaign past its end date shows as **Ended** and its codes stop working.
+- To stop guessing, customers who type 10 wrong codes within 15 minutes must wait before trying again. A wrong, revoked, closed or used-up code always gets the same message.
+
 ## Users
 
 Click **View account** to see a customer's details: how they sign in, when they last signed in, their orders, total spent, reviews and newsletter status.
@@ -55,8 +133,15 @@ The store uses the Supabase project `zpcjudbztnspdtpsebfk` (`https://zpcjudbztns
 2. **Connect the website.** In **Project Settings → API**, copy the project URL and the **anon / publishable** key into `supabase-config.js`. Both are safe to publish. Never put the `service_role` / secret key in the website.
 3. **Set the website address.** In **Authentication → URL Configuration**, set **Site URL** to your store's address (for example `http://localhost:3000` while testing). Add the same address to **Redirect URLs**, plus `admin.html` (for example `http://localhost:3000/admin.html`). On GitHub Pages, include the repository folder, for example `https://user.github.io/Shopping/`. Sign-in, confirmation and password-reset emails only send people back to addresses on this list.
 4. **Turn on Google sign-in.** In **Authentication → Sign In / Providers → Google**, switch it on and enter a Google OAuth Client ID and Secret. In the Google Cloud console, add `https://zpcjudbztnspdtpsebfk.supabase.co/auth/v1/callback` as an authorized redirect URI for that client.
+   **Turn on GitHub sign-in.** In **Authentication → Sign In / Providers → GitHub**, switch it on and enter a GitHub OAuth App Client ID and Secret. Create the app at GitHub → Settings → Developer settings → OAuth Apps → New OAuth App, with the store address as **Homepage URL** and `https://zpcjudbztnspdtpsebfk.supabase.co/auth/v1/callback` as **Authorization callback URL**.
 5. **Email sign-in** is on by default (**Authentication → Sign In / Providers → Email**). Leave **Confirm email** on: customers must click the link in their email before they can sign in and order. For real customers, set up your own email sender under **Authentication → Emails → SMTP Settings**. Supabase's built-in sender is only for testing and sends just a few emails per hour.
 6. **Store owners.** `bhavnasarile007@gmail.com` and `dynoaryan@gmail.com` are always administrators once signed in (with Google, or with a confirmed email account). The list is kept only in Supabase, in the `store_owners` table, which the website cannot read or change. To add or remove an owner, run `insert into public.store_owners (email) values ('name@example.com');` or `delete from public.store_owners where email = 'name@example.com';` in the Supabase **SQL Editor**. Other admins are added from **Users → Make admin**.
 7. **Photos** uploaded in the admin console are stored in Supabase Storage, in the public `product-images` bucket. Only administrators can add or remove them.
-8. **Order emails** are sent by the `order-notify` Edge Function. Set its SMTP secrets and deploy it as described in `README.md`. If email isn't set up, orders are still saved and appear under **Orders**.
-9. **Newsletter.** Visitors who join without an account appear under **Settings → Subscribers** marked `guest`.
+8. **Order emails** are sent through Resend by the `order-notify` Edge Function: a new-order notice to you, an order confirmation to the customer, and an email to the customer each time you change an order to confirmed, shipped, delivered or cancelled. The toast after saving says "customer emailed" when one went out. Changing only the notes, or setting a status the customer was already emailed about, sends nothing. Set its secrets and deploy it as described in `README.md`. If email isn't set up, orders are still saved and appear under **Orders**.
+9. **Promo campaigns** need `supabase/migrations/20261216000400_promo_campaigns.sql` (run it like the others, or `npm run deploy:db`). Until it is run, the **Campaigns** tab shows an error and customers can't apply codes; ordering without a code still works.
+10. **Order emails with discounts:** redeploy the `order-notify` function (`npm run deploy:functions`) so emails show the promo code line.
+11. **Newsletter.** Visitors who join without an account appear under **Settings → Subscribers** marked `guest`.
+12. **UPI payments** need `supabase/migrations/20261216000600_upi_payments.sql` (run it like the others, or `npm run deploy:db`), and the `order-notify` function redeployed (`npm run deploy:functions`) so emails show UPI instructions. Until the migration is run, orders where the customer picked UPI are saved as Cash on Delivery.
+13. **Stock check on confirming** needs `supabase/migrations/20261216000700_confirm_needs_stock.sql` (run it like the others, or `npm run deploy:db`). After that, an order can only be confirmed, shipped or delivered when there is enough stock for it; otherwise the admin console says which item to restock.
+14. **Order status pushes** need `supabase/migrations/20261217000100_push_notifications.sql` (run it like the others, or `npm run deploy:db`), the `ONESIGNAL_REST_API_KEY` secret (see `README.md`), and the `order-notify` function redeployed (`npm run deploy:functions`). After that, when you confirm, ship, deliver or cancel an order, a customer who allowed notifications on the website also gets a short push, and the toast says "customer sent a push". The shop offers notifications right after an order is placed. Signed-in customers get pushes on every browser where they allowed them; guests get them on the browser they ordered from.
+15. **Popups, bars and banners** need `supabase/migrations/20261218000000_promotional_campaigns.sql` (run it like the others, or `npm run deploy:db`). It adds the campaign tables, the `promotion-images` storage bucket and their security rules, and changes nothing that exists. Until it is run, **Marketing → Campaigns** shows an error and the shop simply shows no campaigns.

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#eaf6ff">
+  <title>Privacy Policy — ShinningStones</title>
+  <meta name="description" content="How ShinningStones collects, uses and protects your personal information.">
+  <link rel="canonical" href="/privacy">
+  <script>
+    /* Set the theme before first paint so the page never flashes the wrong colours. */
+    (function () {
+      var t; try { t = localStorage.getItem("jfy-theme"); } catch (e) {}
+      if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = t;
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <!-- OneSignal web push. The service worker is /OneSignalSDKWorker.js. -->
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+  <script>
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    OneSignalDeferred.push(async function (OneSignal) {
+      await OneSignal.init({
+        appId: "d2951f7b-b0a9-427a-833a-37769c22ed76",
+      });
+    });
+  </script>
+</head>
+<body>
+  <div class="top-note">A little sparkle for you — <strong>free delivery on every order</strong></div>
+
+  <header>
+    <div class="header-main">
+      <a class="brand" href="/" aria-label="ShinningStones home"><img class="brand-logo" src="/logo.png" width="640" height="473" alt="ShinningStones"></a>
+      <form class="search" action="/" method="get">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
+        <input name="q" type="search" placeholder="Search necklaces, earrings, rings..." aria-label="Search jewellery">
+      </form>
+      <div class="header-actions">
+        <button class="action theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false" title="Dark mode">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"></path></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"></path></svg>
+        </button>
+        <a class="action" href="/#featured">Shop collection</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <article class="policy-page legal-page" aria-labelledby="privacyTitle">
+      <span class="eyebrow">Policy</span>
+      <h2 id="privacyTitle">Privacy Policy</h2>
+      <p class="policy-updated">Last updated: 16 December 2026</p>
+
+      <p>This policy explains what personal information ShinningStones (“we”, “us”) collects when you use this website, why we collect it, who we share it with, and the choices you have. ShinningStones is run by Bhavna Sarile, Mumbai, India.</p>
+
+      <nav class="policy-toc" aria-label="On this page">
+        <a href="#collect">What we collect</a>
+        <a href="#use">How we use it</a>
+        <a href="#share">Who we share it with</a>
+        <a href="#browser">Stored on your device</a>
+        <a href="#keep">How long we keep it</a>
+        <a href="#rights">Your choices and rights</a>
+        <a href="#contact">Contact &amp; grievances</a>
+      </nav>
+
+      <h3 id="collect">What we collect</h3>
+      <ul>
+        <li><strong>Account details</strong> — your name and email address. If you sign in with Google or GitHub, we also receive your profile photo from that account. We record how you sign in (email, Google or GitHub) and when you last signed in.</li>
+        <li><strong>Order and delivery details</strong> — your name, mobile number, delivery address, city, state and PIN code, any delivery notes, the items you order and the order total.</li>
+        <li><strong>Saved address</strong> — if you choose to save a default delivery address to your account.</li>
+        <li><strong>Shopping bag</strong> — when you are signed in, the items in your bag are saved to your account so they follow you across devices.</li>
+        <li><strong>Reviews</strong> — the star rating and text you post, shown publicly with your name.</li>
+        <li><strong>Newsletter</strong> — your email address, if you subscribe.</li>
+      </ul>
+      <p>We do not collect card or bank details: you pay by Cash on Delivery or in your own UPI app, and we only see the payment you send us. We do not use advertising trackers or third-party analytics.</p>
+
+      <h3 id="use">How we use it</h3>
+      <ul>
+        <li>To create and run your account, and to keep it secure.</li>
+        <li>To process, pack, deliver and follow up on your orders, and to show you your order history.</li>
+        <li>To contact you about an order, a return or an exchange.</li>
+        <li>To show your reviews on product pages.</li>
+        <li>To send you our newsletter, if you have subscribed.</li>
+        <li>To prevent fraud and misuse — for example, pausing Cash on Delivery for accounts that repeatedly refuse deliveries.</li>
+      </ul>
+      <p>We do not sell or rent your personal information.</p>
+
+      <h3 id="share">Who we share it with</h3>
+      <p>We share only what each service needs to do its job:</p>
+      <ul>
+        <li><strong>Supabase</strong> — stores our database and handles sign-in. Your account, orders, saved address, bag, reviews and newsletter signup are kept there.</li>
+        <li><strong>Google</strong> — only if you choose to sign in with Google.</li>
+        <li><strong>GitHub</strong> — only if you choose to sign in with GitHub.</li>
+        <li><strong>Our delivery partner</strong> — your name, phone number and delivery address, so they can deliver your parcel and collect payment.</li>
+        <li><strong>India Post PIN code lookup</strong> (api.postalpincode.in) — when you type a PIN code at checkout, it is sent to this public service to fill in your city and state. Nothing else is sent with it.</li>
+        <li><strong>Our email provider</strong> — when you place an order, its details are emailed to us so we can prepare it.</li>
+        <li><strong>Our web host</strong> — serves the website and may keep standard server logs, such as IP addresses, for security.</li>
+      </ul>
+      <p>We may also share information if the law requires it, or to protect our customers or the store from fraud.</p>
+
+      <h3 id="browser">Stored on your device</h3>
+      <p>The website keeps a few things in your browser’s local storage: your shopping bag, your favourites, and your light or dark theme choice. Signing in also stores a session token so you stay signed in. We do not use cookies for tracking. You can clear all of this at any time from your browser settings.</p>
+      <p>When we show an offer on the website (for example a popup or a banner), your browser also keeps a random ID and a note of which offers you have seen or closed, so we don’t show you the same offer again and again. We count how many visits saw, clicked or closed each offer, and whether an order was placed in the same browser within 7 days of clicking it, to learn which offers are useful. The ID is not linked to your account, name or email, and it is not shared with anyone else. If you do order after clicking an offer, we note which offer the order came from.</p>
+
+      <h3 id="keep">How long we keep it</h3>
+      <ul>
+        <li>Account details, your saved address and your bag are kept until you ask us to delete your account.</li>
+        <li>Order records are kept even if you delete your account, for as long as we need them for returns and as the law requires for tax and accounting.</li>
+        <li>Newsletter signups are kept until you ask us to remove you.</li>
+        <li>Reviews stay published until you ask us to remove them or your account is deleted.</li>
+      </ul>
+
+      <h3 id="rights">Your choices and rights</h3>
+      <p>Under India’s Digital Personal Data Protection Act, 2023, you can ask us to:</p>
+      <ul>
+        <li>tell you what personal information we hold about you;</li>
+        <li>correct or update it;</li>
+        <li>delete your account and personal information (except order records we must keep);</li>
+        <li>stop sending you the newsletter;</li>
+        <li>remove a review you posted.</li>
+      </ul>
+      <p>You can update your saved address yourself from <em>Account</em>. For anything else, contact us using the details below and we will reply within 3 days.</p>
+
+      <h3>Children</h3>
+      <p>This website is meant for adults. If you are under 18, please ask a parent or guardian to place your order.</p>
+
+      <h3>Security</h3>
+      <p>Your data is sent over an encrypted connection (HTTPS), and access to it is restricted so that customers can see only their own account, orders and bag. No website is completely secure, so please keep your password private.</p>
+
+      <h3>Changes to this policy</h3>
+      <p>If we change this policy, we will update the date at the top of this page. For important changes, we will let account holders know by email or on the website.</p>
+
+      <h3 id="contact">Contact &amp; grievances</h3>
+      <p>For privacy questions or complaints, contact our grievance officer:<br>
+        Bhavna Sarile (owner)<br>
+        Email: <a href="mailto:bhavnasarile007@gmail.com">bhavnasarile007@gmail.com</a><br>
+        Phone / WhatsApp: <a href="tel:+919365779227">+91 93657 79227</a></p>
+      <p>See also our <a href="/terms">Terms &amp; Conditions</a>, <a href="/#shipping">Shipping &amp; COD</a> and <a href="/#returns">Returns &amp; Exchange</a> policies.</p>
+    </article>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <a class="footer-brand" href="/" aria-label="ShinningStones home"><img class="footer-logo" src="/logo.png" width="640" height="473" alt="ShinningStones"></a>
+      <span>Little details, lots of sparkle. © <span id="year"></span> ShinningStones</span>
+      <div class="footer-links">
+        <a href="/#featured">Collections</a>
+        <a href="/#shipping">Shipping &amp; COD</a>
+        <a href="/#returns">Returns</a>
+        <a href="/#about">About</a>
+        <a href="/privacy" aria-current="page">Privacy</a>
+        <a href="/terms">Terms</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    document.getElementById("year").textContent = new Date().getFullYear();
+  </script>
+  <script src="/theme.js" defer></script>
+</body>
+</html>

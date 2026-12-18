@@ -7,18 +7,23 @@ import {
   formatInr,
   logDbError,
   logOutUser,
+  notifyOrder,
   onAuthStateChanged,
   resolveProductImageUrl,
+  sanitizePromoCode,
+  sanitizeText,
   sendResetEmail,
   signInWithGoogle,
   supabase,
   syncUserProfile,
+  toMillis,
   unwrap,
   uploadProductImage
 } from "./supabase-client.js";
+import { initPromotionsAdmin, loadPromotionsAdmin } from "./admin-promotions.js";
 
 const CATEGORIES = ["Necklaces", "Earrings", "Rings", "Bracelets", "Sets", "Anklets"];
-const PROVIDER_LABELS = { "google.com": "Google", password: "Email & password" };
+const PROVIDER_LABELS = { "google.com": "Google", "github.com": "GitHub", github: "GitHub", password: "Email & password" };
 const MAX_PRODUCT_PHOTOS = 8;
 
 const state = {
@@ -41,7 +46,15 @@ const state = {
   editingImages: [],
   selectedProductIds: new Set(),
   selectedUserUid: null,
-  replyingReviewId: null
+  replyingReviewId: null,
+  campaigns: [],
+  campaignStats: new Map(),
+  campaignStatusFilter: "All",
+  editingCampaignId: null,
+  codesCampaignId: null,
+  codes: [],
+  codeStatusFilter: "All",
+  newCodes: []
 };
 
 const TAB_TITLES = {
@@ -49,6 +62,8 @@ const TAB_TITLES = {
   orders: { crumb: "Admin / Orders", title: "Orders Administration" },
   inventory: { crumb: "Admin / Inventory", title: "Inventory & Catalog" },
   reviews: { crumb: "Admin / Reviews", title: "Customer Reviews" },
+  promotions: { crumb: "Admin / Marketing / Campaigns", title: "Promotional Campaigns" },
+  campaigns: { crumb: "Admin / Marketing / Promo codes", title: "Promo Codes & Discounts" },
   users: { crumb: "Admin / Users & Roles", title: "Users & Role Access" },
   settings: { crumb: "Admin / Newsletter & Settings", title: "Newsletter & Store Settings" }
 };
@@ -67,6 +82,10 @@ const confirmDialog = document.getElementById("confirmDialog");
 const userDetailDialog = document.getElementById("userDetailDialog");
 const reviewReplyDialog = document.getElementById("reviewReplyDialog");
 const inputDialog = document.getElementById("inputDialog");
+const campaignDialog = document.getElementById("campaignDialog");
+const campaignForm = document.getElementById("campaignForm");
+const codesDialog = document.getElementById("codesDialog");
+const issueCodesForm = document.getElementById("issueCodesForm");
 
 let toastTimer;
 let confirmResolve = null;
@@ -96,7 +115,7 @@ function friendlyError(error) {
   if (/offline|network|unavailable|failed to fetch/i.test(msg)) {
     return "You appear to be offline. Check your internet connection and try again.";
   }
-  if (msg && msg.length < 160 && !msg.startsWith("{")) return msg;
+  if (msg && msg.length < 240 && !msg.startsWith("{")) return msg;
   return "Something went wrong. Please try again.";
 }
 
@@ -131,7 +150,7 @@ document.getElementById("confirmProceedBtn").addEventListener("click", () => clo
 
 let inputResolve = null;
 
-/** A friendly replacement for window.prompt. Supports number and select fields. */
+/** A friendly replacement for window.prompt. Supports number, text (max = max length) and select fields. */
 function askInput({ title, message = "", type = "number", value = "", min, max, options = [], okLabel = "Apply" }) {
   document.getElementById("inputDialogTitle").textContent = title;
   document.getElementById("inputDialogMessage").textContent = message;
@@ -140,6 +159,9 @@ function askInput({ title, message = "", type = "number", value = "", min, max, 
   if (type === "select") {
     field.innerHTML = `<select class="admin-select full" id="inputDialogValue">${options
       .map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join("")}</select>`;
+  } else if (type === "text") {
+    field.innerHTML = `<input class="admin-input full" id="inputDialogValue" type="text" autocomplete="off"
+      maxlength="${Number(max) || 200}">`;
   } else {
     field.innerHTML = `<input class="admin-input full" id="inputDialogValue" type="number" required
       ${min !== undefined ? `min="${Number(min)}"` : ""} ${max !== undefined ? `max="${Number(max)}"` : ""}>`;
@@ -222,6 +244,17 @@ document.body.addEventListener("click", event => {
   switchTab(btn.dataset.jumpTab);
 });
 
+initPromotionsAdmin({
+  showToast,
+  askConfirmation,
+  friendlyError,
+  reportError,
+  getProducts: () => state.products,
+  onCountsChanged: activeCount => {
+    document.getElementById("navPromotionsCount").textContent = String(activeCount);
+  }
+});
+
 document.getElementById("sidebarToggle").addEventListener("click", () => {
   adminSidebar.classList.toggle("open");
 });
@@ -288,6 +321,9 @@ async function loadAllAdminData() {
       "Reviews couldn't load. Make sure the Supabase migration has been run, then refresh.");
   }
 
+  await loadCampaigns({ render: false });
+  await loadPromotionsAdmin();
+
   try {
     const row = unwrap(await supabase.from("settings").select("*").eq("id", "store").maybeSingle());
     state.settings = row ? { ...DEFAULT_SETTINGS, ...row } : { ...DEFAULT_SETTINGS };
@@ -298,7 +334,27 @@ async function loadAllAdminData() {
   renderAll();
 }
 
+/** Campaigns and their code / use counts. Renders the campaigns tab unless told not to. */
+async function loadCampaigns({ render = true } = {}) {
+  try {
+    state.campaigns = unwrap(await supabase.from("campaigns").select("*").order("createdAt", { ascending: false }).limit(200));
+    const stats = unwrap(await supabase.rpc("admin_campaign_stats")) || [];
+    state.campaignStats = new Map(stats.map(s => [s.campaignId, s]));
+  } catch (error) {
+    state.campaigns = [];
+    state.campaignStats = new Map();
+    reportError(error, OperationType.LIST, "campaigns",
+      "Campaigns couldn't load. Make sure the promo campaigns migration has been run, then refresh.");
+  }
+  if (render) {
+    renderNavCounts();
+    renderCampaignsTable();
+  }
+}
+
 function renderNavCounts() {
+  document.getElementById("navCampaignsCount").textContent =
+    String(state.campaigns.filter(c => campaignDisplayStatus(c).key === "active").length);
   document.getElementById("navOrdersCount").textContent = String(state.orders.length);
   document.getElementById("navProductsCount").textContent = String(state.products.length);
   document.getElementById("navUsersCount").textContent = String(state.users.length);
@@ -355,6 +411,7 @@ function renderOverview() {
           <tr>
             <th>Order</th>
             <th>Customer</th>
+            <th>Payment</th>
             <th>Status</th>
             <th class="num">Total</th>
             <th class="num">Action</th>
@@ -371,6 +428,7 @@ function renderOverview() {
                 <div class="cell-main">${escapeHtml(order.customerName)}</div>
                 <div class="cell-sub">${escapeHtml(order.customerCity)} · ${escapeHtml(String(order.itemsCount))} items</div>
               </td>
+              <td>${paymentBadge(order)}</td>
               <td><span class="status-text status-${escapeHtml(order.status)}">${escapeHtml(order.status)}</span></td>
               <td class="num"><strong>${escapeHtml(formatInr(order.total))}</strong></td>
               <td class="num"><button class="btn-xs" type="button" data-view-order="${escapeHtml(order.id)}">Manage</button></td>
@@ -412,10 +470,23 @@ function renderOverview() {
   }
 }
 
+/** "UPI" or "Cash on Delivery" (orders from before UPI have no other value). */
+function paymentOf(order) {
+  return order.paymentMethod === "UPI" ? "UPI" : "Cash on Delivery";
+}
+
+/** A small UPI / COD badge for order lists. */
+function paymentBadge(order) {
+  const upi = paymentOf(order) === "UPI";
+  return `<span class="payment-badge ${upi ? "payment-upi" : "payment-cod"}" title="${upi ? "Paid by UPI — check it arrived before confirming" : "Cash on Delivery"}">${upi ? "UPI" : "COD"}</span>`;
+}
+
 function renderOrdersTable() {
   const queryText = document.getElementById("orderSearchInput").value.trim().toLowerCase();
   const filtered = state.orders.filter(order => {
     const statusMatch = state.orderStatusFilter === "All" || order.status === state.orderStatusFilter;
+    const paymentFilter = document.getElementById("orderPaymentFilter").value;
+    if (paymentFilter !== "All" && paymentOf(order) !== paymentFilter) return false;
     const textMatch = !queryText || [
       order.orderNumber,
       order.customerName,
@@ -440,6 +511,7 @@ function renderOrdersTable() {
           <th>Order</th>
           <th>Customer</th>
           <th>Items</th>
+          <th>Payment</th>
           <th>Status</th>
           <th>Stock</th>
           <th class="num">Total</th>
@@ -459,8 +531,9 @@ function renderOrdersTable() {
             </td>
             <td>
               <div class="cell-main">${escapeHtml(order.itemsSummary)}</div>
-              <div class="cell-sub">${escapeHtml(String(order.itemsCount))} units · ${escapeHtml(order.paymentMethod)}</div>
+              <div class="cell-sub">${escapeHtml(String(order.itemsCount))} units</div>
             </td>
+            <td>${paymentBadge(order)}</td>
             <td><span class="status-text status-${escapeHtml(order.status)}">${escapeHtml(order.status)}</span></td>
             <td><span class="cell-sub">${order.stockDeducted ? "Deducted" : "Pending"}</span></td>
             <td class="num"><strong>${escapeHtml(formatInr(order.total))}</strong></td>
@@ -769,8 +842,494 @@ function renderSettingsAndSubscribers() {
     </table>`;
 }
 
+// ---------- Promo campaigns ----------
+
+/** e.g. "10% off (up to ₹200) · orders of ₹999+" */
+function campaignTerms(c) {
+  const off = c.discountType === "percent"
+    ? `${c.discountValue}% off${c.maxDiscount ? ` (up to ${formatInr(c.maxDiscount)})` : ""}`
+    : `${formatInr(c.discountValue)} off`;
+  return Number(c.minOrderValue) > 0 ? `${off} · orders of ${formatInr(c.minOrderValue)}+` : off;
+}
+
+/** A running campaign past its end date shows as "Ended": its codes no longer work. */
+function campaignDisplayStatus(c) {
+  if (c.status === "active" && c.endsAt && toMillis(c.endsAt) <= Date.now()) return { key: "ended", label: "Ended" };
+  return { draft: { key: "draft", label: "Draft" }, active: { key: "active", label: "Running" }, closed: { key: "closed", label: "Closed" } }[c.status]
+    || { key: "draft", label: String(c.status) };
+}
+
+function renderCampaignsTable() {
+  const queryText = document.getElementById("campaignSearchInput").value.trim().toLowerCase();
+  const filtered = state.campaigns.filter(c => {
+    const shown = campaignDisplayStatus(c).key;
+    const statusOk = state.campaignStatusFilter === "All" || shown === state.campaignStatusFilter
+      || (state.campaignStatusFilter === "closed" && shown === "ended");
+    const textOk = !queryText || [c.name, c.description].some(v => String(v || "").toLowerCase().includes(queryText));
+    return statusOk && textOk;
+  });
+
+  const wrap = document.getElementById("campaignsTableWrap");
+  if (!filtered.length) {
+    wrap.innerHTML = `<div class="admin-empty"><p>${state.campaigns.length
+      ? "No campaigns match the current filter."
+      : "No campaigns yet. Choose <strong>New campaign</strong> to set up your first discount."}</p></div>`;
+    return;
+  }
+
+  wrap.innerHTML = `
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>Campaign</th>
+          <th>Discount</th>
+          <th>Status</th>
+          <th class="num">Codes</th>
+          <th class="num">Used</th>
+          <th class="num">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${filtered.map(c => {
+          const stats = state.campaignStats.get(c.id) || { codesIssued: 0, codesActive: 0, redemptions: 0, discountGiven: 0 };
+          const shown = campaignDisplayStatus(c);
+          const id = escapeHtml(c.id);
+          const when = c.status === "closed"
+            ? `Closed ${formatDateTime(c.closedAt)}${c.closeReason ? ` · ${c.closeReason}` : ""}`
+            : c.status === "active"
+              ? `Started ${formatDateTime(c.startedAt)}${c.endsAt ? ` · ends ${formatDateTime(c.endsAt)}` : ""}`
+              : c.endsAt ? `Ends ${formatDateTime(c.endsAt)}` : "Not started";
+          return `
+          <tr>
+            <td>
+              <div class="cell-main">${escapeHtml(c.name)}</div>
+              <div class="cell-sub">${escapeHtml(c.description || `Created ${formatDateTime(c.createdAt)}`)}</div>
+            </td>
+            <td class="campaign-terms">
+              <div class="cell-main">${escapeHtml(campaignTerms(c))}</div>
+              <div class="cell-sub">${escapeHtml(String(c.perCustomerLimit))} use${c.perCustomerLimit === 1 ? "" : "s"} per customer</div>
+            </td>
+            <td>
+              <span class="status-text status-${escapeHtml(shown.key)}">${escapeHtml(shown.label)}</span>
+              <div class="cell-sub">${escapeHtml(when)}</div>
+            </td>
+            <td class="num">
+              <div class="cell-main">${escapeHtml(String(stats.codesActive))} active</div>
+              <div class="cell-sub">${escapeHtml(String(stats.codesIssued))} issued</div>
+            </td>
+            <td class="num">
+              <div class="cell-main">${escapeHtml(String(stats.redemptions))} order${stats.redemptions === 1 ? "" : "s"}</div>
+              <div class="cell-sub">${escapeHtml(formatInr(stats.discountGiven))} off</div>
+            </td>
+            <td class="num">
+              <div class="table-actions wrap">
+                <button class="btn-xs" type="button" data-campaign-action="codes" data-campaign-id="${id}">Codes</button>
+                ${c.status !== "closed" ? `<button class="btn-xs" type="button" data-campaign-action="edit" data-campaign-id="${id}">Edit</button>` : ""}
+                ${c.status === "draft" ? `<button class="btn-xs approve" type="button" data-campaign-action="start" data-campaign-id="${id}">Start</button>` : ""}
+                ${c.status !== "closed" ? `<button class="btn-xs danger" type="button" data-campaign-action="close" data-campaign-id="${id}">Close</button>` : ""}
+              </div>
+            </td>
+          </tr>`;
+        }).join("")}
+      </tbody>
+    </table>`;
+}
+
+/** An ISO time as the value of a datetime-local input (local time, to the minute). */
+function toLocalInputValue(iso) {
+  const ms = toMillis(iso);
+  if (!ms) return "";
+  return new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function updateCampaignTypeFields() {
+  const f = campaignForm.elements;
+  const percent = f.discountType.value === "percent";
+  document.getElementById("campaignValueLabel").textContent = percent ? "Discount (%)" : "Discount (₹)";
+  f.discountValue.max = percent ? "90" : "100000";
+  document.getElementById("campaignMaxField").hidden = !percent;
+  document.getElementById("campaignMinHint").textContent = percent
+    ? "Items total."
+    : "Items total. Must be more than the discount.";
+}
+
+function openCampaignEditor(campaign = null) {
+  state.editingCampaignId = campaign?.id || null;
+  campaignForm.reset();
+  const f = campaignForm.elements;
+  document.getElementById("campaignFormError").textContent = "";
+  document.getElementById("campaignDialogTitle").textContent = campaign ? `Edit ${campaign.name}` : "New campaign";
+  document.getElementById("campaignDialogSubtitle").textContent = campaign
+    ? `${campaignDisplayStatus(campaign).label} · ${campaignTerms(campaign)}`
+    : "New campaigns start as drafts: their codes don't work until you start the campaign.";
+  if (campaign) {
+    f.name.value = campaign.name;
+    f.description.value = campaign.description || "";
+    f.discountType.value = campaign.discountType;
+    f.discountValue.value = String(campaign.discountValue);
+    f.maxDiscount.value = campaign.maxDiscount ? String(campaign.maxDiscount) : "";
+    f.minOrderValue.value = String(campaign.minOrderValue);
+    f.perCustomerLimit.value = String(campaign.perCustomerLimit);
+    f.endsAt.value = toLocalInputValue(campaign.endsAt);
+  } else {
+    f.discountType.value = "percent";
+    f.discountValue.value = "10";
+  }
+  // A running campaign keeps its discount; the database refuses changes to it anyway.
+  const locked = campaign?.status === "active";
+  ["discountType", "discountValue", "maxDiscount", "minOrderValue", "perCustomerLimit"].forEach(name => { f[name].disabled = locked; });
+  document.getElementById("campaignLockedNote").hidden = !locked;
+  updateCampaignTypeFields();
+  campaignDialog.showModal();
+  f.name.focus();
+}
+
+/** "" -> null, digits -> number, anything else -> NaN. */
+function wholeNumberOrNull(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return null;
+  return /^\d{1,9}$/.test(text) ? Number(text) : NaN;
+}
+
+function inRange(n, min, max) {
+  return Number.isInteger(n) && n >= min && n <= max;
+}
+
+campaignForm.elements.discountType.addEventListener("change", updateCampaignTypeFields);
+document.getElementById("openNewCampaignBtn").addEventListener("click", () => openCampaignEditor(null));
+document.getElementById("closeCampaignDialog").addEventListener("click", () => campaignDialog.close());
+document.getElementById("cancelCampaignBtn").addEventListener("click", () => campaignDialog.close());
+
+campaignForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const errorEl = document.getElementById("campaignFormError");
+  const saveBtn = document.getElementById("saveCampaignBtn");
+  const f = campaignForm.elements;
+  errorEl.textContent = "";
+
+  const name = sanitizeText(f.name.value, 80);
+  const description = sanitizeText(f.description.value, 300);
+  const discountType = f.discountType.value === "fixed" ? "fixed" : "percent";
+  const discountValue = wholeNumberOrNull(f.discountValue.value);
+  const maxDiscount = discountType === "percent" ? wholeNumberOrNull(f.maxDiscount.value) : null;
+  const minOrderValue = wholeNumberOrNull(f.minOrderValue.value) ?? 0;
+  const perCustomerLimit = wholeNumberOrNull(f.perCustomerLimit.value) ?? 1;
+  const endsAtDate = f.endsAt.value ? new Date(f.endsAt.value) : null;
+  const existing = state.campaigns.find(c => c.id === state.editingCampaignId);
+  const endsChanged = (endsAtDate ? endsAtDate.getTime() : 0) !== toMillis(existing?.endsAt);
+
+  const problem =
+    name.length < 2 ? "Give the campaign a name of 2–80 characters." :
+    discountType === "percent" && !inRange(discountValue, 1, 90) ? "A percentage discount must be a whole number from 1 to 90." :
+    discountType === "fixed" && !inRange(discountValue, 1, 100000) ? "A fixed discount must be a whole number from ₹1 to ₹100000." :
+    maxDiscount !== null && !inRange(maxDiscount, 1, 100000) ? "The largest discount must be from ₹1 to ₹100000, or left empty." :
+    !inRange(minOrderValue, 0, 1000000) ? "The minimum order must be a whole number from ₹0 to ₹1000000." :
+    discountType === "fixed" && minOrderValue <= discountValue ? "For a fixed-amount discount, the minimum order must be more than the discount." :
+    !inRange(perCustomerLimit, 1, 100) ? "Uses per customer must be from 1 to 100." :
+    endsAtDate && Number.isNaN(endsAtDate.getTime()) ? "Enter a valid end date." :
+    endsAtDate && endsChanged && endsAtDate.getTime() <= Date.now() ? "The end date must be in the future." :
+    "";
+  if (problem) {
+    errorEl.textContent = problem;
+    return;
+  }
+
+  saveBtn.disabled = true;
+  try {
+    const id = unwrap(await supabase.rpc("admin_save_campaign", {
+      p_id: state.editingCampaignId,
+      p_campaign: {
+        name, description, discountType, discountValue, maxDiscount, minOrderValue, perCustomerLimit,
+        endsAt: endsAtDate ? endsAtDate.toISOString() : null
+      }
+    }));
+    const isNew = !state.editingCampaignId;
+    campaignDialog.close();
+    showToast(isNew ? `Saved "${name}" as a draft. Now issue its codes.` : `Saved "${name}"`);
+    await loadCampaigns();
+    if (isNew && id) openCodesDialog(id);
+  } catch (error) {
+    errorEl.textContent = friendlyError(error);
+    logDbError(error, OperationType.WRITE, "admin_save_campaign");
+  } finally {
+    saveBtn.disabled = false;
+  }
+});
+
+async function handleCampaignAction(action, campaignId) {
+  const c = state.campaigns.find(item => item.id === campaignId);
+  if (!c) return;
+  if (action === "codes") return openCodesDialog(c.id);
+  if (action === "edit") return openCampaignEditor(c);
+
+  if (action === "start") {
+    const stats = state.campaignStats.get(c.id);
+    const ok = await askConfirmation(
+      `Start "${c.name}"?`,
+      `${stats?.codesActive ? `Its ${stats.codesActive} active code${stats.codesActive === 1 ? "" : "s"} will` : "Codes you issue will"} work at checkout straight away (${campaignTerms(c)}). Once running, the discount can't be changed.`,
+      "Start campaign");
+    if (!ok) return;
+    try {
+      unwrap(await supabase.rpc("admin_start_campaign", { p_id: c.id }));
+      showToast(`"${c.name}" is running`);
+      await loadCampaigns();
+    } catch (error) {
+      reportError(error, OperationType.UPDATE, `campaigns/${c.id}/start`);
+    }
+    return;
+  }
+
+  if (action === "close") {
+    const stats = state.campaignStats.get(c.id);
+    const active = stats?.codesActive || 0;
+    const reason = await askInput({
+      title: `Close "${c.name}"?`,
+      message: `This is permanent: ${active ? `all ${active} active code${active === 1 ? "" : "s"} will be revoked and ` : ""}the campaign can't be started again. Orders already placed keep their discount. Reason (optional, for your records):`,
+      type: "text",
+      max: 200,
+      okLabel: "Close campaign"
+    });
+    if (reason === null) return;
+    try {
+      const revoked = unwrap(await supabase.rpc("admin_close_campaign", { p_id: c.id, p_reason: sanitizeText(reason, 200) || null }));
+      showToast(`"${c.name}" closed · ${Number(revoked) || 0} code${Number(revoked) === 1 ? "" : "s"} revoked`);
+      await loadCampaigns();
+      if (codesDialog.open && state.codesCampaignId === c.id) openCodesDialog(c.id);
+    } catch (error) {
+      reportError(error, OperationType.UPDATE, `campaigns/${c.id}/close`);
+    }
+  }
+}
+
+// ---------- Promo codes of one campaign ----------
+
+function updateIssueModeFields() {
+  const custom = issueCodesForm.elements.mode.value === "custom";
+  document.getElementById("issueCodeField").hidden = !custom;
+  document.getElementById("issueCountField").hidden = custom;
+}
+
+async function openCodesDialog(campaignId) {
+  const c = state.campaigns.find(item => item.id === campaignId);
+  if (!c) return;
+  const sameCampaign = state.codesCampaignId === campaignId && codesDialog.open;
+  state.codesCampaignId = campaignId;
+  if (!sameCampaign) {
+    state.codes = [];
+    state.newCodes = [];
+    state.codeStatusFilter = "All";
+    document.querySelectorAll("#codeStatusFilters button").forEach(b => b.classList.toggle("active", b.dataset.codeStatus === "All"));
+    document.getElementById("codeSearchInput").value = "";
+    document.getElementById("newCodesBox").hidden = true;
+    issueCodesForm.reset();
+    updateIssueModeFields();
+    document.getElementById("codesTableWrap").innerHTML = `<div class="admin-empty"><p>Loading codes...</p></div>`;
+  }
+  document.getElementById("issueCodesError").textContent = "";
+  document.getElementById("codesDialogTitle").textContent = `Codes · ${c.name}`;
+  document.getElementById("codesDialogSubtitle").textContent = `${campaignDisplayStatus(c).label} · ${campaignTerms(c)}${
+    c.status === "draft" ? " · Codes start working when you start the campaign." : ""}`;
+  issueCodesForm.hidden = c.status === "closed";
+  if (!codesDialog.open) codesDialog.showModal();
+  await loadCodes();
+}
+
+async function loadCodes() {
+  const campaignId = state.codesCampaignId;
+  if (!campaignId) return;
+  try {
+    const rows = unwrap(await supabase.rpc("admin_campaign_codes", { p_campaign_id: campaignId })) || [];
+    if (state.codesCampaignId !== campaignId) return;
+    state.codes = rows;
+  } catch (error) {
+    reportError(error, OperationType.LIST, `campaigns/${campaignId}/codes`);
+  }
+  renderCodesTable();
+}
+
+const MAX_CODE_ROWS = 500;
+
+function renderCodesTable() {
+  const queryText = sanitizeText(document.getElementById("codeSearchInput").value, 64).toUpperCase().replace(/\s+/g, "");
+  const filtered = state.codes.filter(code =>
+    (state.codeStatusFilter === "All" || code.status === state.codeStatusFilter)
+    && (!queryText || code.code.includes(queryText)));
+
+  const wrap = document.getElementById("codesTableWrap");
+  if (!filtered.length) {
+    wrap.innerHTML = `<div class="admin-empty"><p>${state.codes.length ? "No codes match the current filter." : "No codes issued yet."}</p></div>`;
+    return;
+  }
+  const shown = filtered.slice(0, MAX_CODE_ROWS);
+  wrap.innerHTML = `
+    ${filtered.length > shown.length ? `<p class="help-tip">Showing the newest ${shown.length} of ${filtered.length} codes. Search for a code, or export them all as CSV.</p>` : ""}
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Status</th>
+          <th class="num">Used</th>
+          <th>Issued</th>
+          <th class="num">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${shown.map(code => `
+          <tr>
+            <td><span class="code-text">${escapeHtml(code.code)}</span></td>
+            <td>
+              <span class="status-text status-${code.status === "active" ? "active" : "revoked"}">${code.status === "active" ? "Active" : "Revoked"}</span>
+              ${code.revokedAt ? `<div class="cell-sub">${escapeHtml(formatDateTime(code.revokedAt))}${code.revokeReason ? ` · ${escapeHtml(code.revokeReason)}` : ""}</div>` : ""}
+            </td>
+            <td class="num">${escapeHtml(String(code.used))} / ${escapeHtml(String(code.maxRedemptions))}</td>
+            <td><span class="cell-sub">${escapeHtml(formatDateTime(code.createdAt))}</span></td>
+            <td class="num">
+              <div class="table-actions">
+                <button class="btn-xs" type="button" data-copy-code="${escapeHtml(code.code)}">Copy</button>
+                ${code.status === "active" ? `<button class="btn-xs danger" type="button" data-revoke-code="${escapeHtml(code.id)}">Revoke</button>` : ""}
+              </div>
+            </td>
+          </tr>`).join("")}
+      </tbody>
+    </table>`;
+}
+
+issueCodesForm.elements.mode.addEventListener("change", () => {
+  updateIssueModeFields();
+  // A chosen code is usually shared by many customers; random codes are one per customer.
+  issueCodesForm.elements.maxRedemptions.value = issueCodesForm.elements.mode.value === "custom" ? "100" : "1";
+});
+
+issueCodesForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const errorEl = document.getElementById("issueCodesError");
+  const btn = document.getElementById("issueCodesBtn");
+  const f = issueCodesForm.elements;
+  const c = state.campaigns.find(item => item.id === state.codesCampaignId);
+  errorEl.textContent = "";
+  if (!c || c.status === "closed") return;
+
+  const custom = f.mode.value === "custom";
+  const code = custom ? sanitizePromoCode(f.code.value) : null;
+  const count = custom ? 1 : wholeNumberOrNull(f.count.value);
+  const maxRedemptions = wholeNumberOrNull(f.maxRedemptions.value);
+  const problem =
+    custom && !code ? "Codes use 4–32 letters, numbers and single dashes, and start and end with a letter or number." :
+    !custom && !inRange(count, 1, 500) ? "Issue from 1 to 500 codes at a time." :
+    !inRange(maxRedemptions, 1, 100000) ? "Uses per code must be from 1 to 100000." :
+    "";
+  if (problem) {
+    errorEl.textContent = problem;
+    return;
+  }
+
+  btn.disabled = true;
+  try {
+    const rows = unwrap(await supabase.rpc("admin_issue_promo_codes", {
+      p_campaign_id: c.id, p_count: count, p_max_redemptions: maxRedemptions, p_code: code
+    })) || [];
+    // setof text comes back as plain strings; keep only well-formed codes.
+    state.newCodes = rows
+      .map(row => (typeof row === "string" ? row : Object.values(row || {})[0]))
+      .map(value => sanitizePromoCode(value))
+      .filter(Boolean);
+    state.newCodesUses = maxRedemptions;
+    document.getElementById("newCodesTitle").textContent =
+      `${state.newCodes.length} new code${state.newCodes.length === 1 ? "" : "s"} · ${maxRedemptions} use${maxRedemptions === 1 ? "" : "s"} each`;
+    document.getElementById("newCodesOutput").value = state.newCodes.join("\n");
+    document.getElementById("newCodesBox").hidden = false;
+    f.code.value = "";
+    showToast(`Issued ${state.newCodes.length} code${state.newCodes.length === 1 ? "" : "s"}${c.status === "draft" ? " (they work once you start the campaign)" : ""}`);
+    await Promise.all([loadCodes(), loadCampaigns()]);
+  } catch (error) {
+    errorEl.textContent = friendlyError(error);
+    logDbError(error, OperationType.WRITE, "admin_issue_promo_codes");
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function revokePromoCode(codeId) {
+  const code = state.codes.find(item => item.id === codeId);
+  if (!code || code.status !== "active") return;
+  const reason = await askInput({
+    title: `Revoke ${code.code}?`,
+    message: "It stops working straight away and can't be made active again. Orders already placed with it keep their discount. Reason (optional, for your records):",
+    type: "text",
+    max: 200,
+    okLabel: "Revoke code"
+  });
+  if (reason === null) return;
+  try {
+    unwrap(await supabase.rpc("admin_revoke_promo_code", { p_code_id: code.id, p_reason: sanitizeText(reason, 200) || null }));
+    showToast(`${code.code} revoked`);
+    await Promise.all([loadCodes(), loadCampaigns()]);
+  } catch (error) {
+    reportError(error, OperationType.UPDATE, `promo_codes/${code.id}/revoke`);
+  }
+}
+
+function copyText(text, label) {
+  if (!navigator.clipboard) {
+    showToast("Copying isn't available in this browser. Select the text and copy it instead.", true);
+    return;
+  }
+  navigator.clipboard.writeText(text)
+    .then(() => showToast(`${label} copied`))
+    .catch(() => showToast("Couldn't copy. Select the text and copy it instead.", true));
+}
+
+function codesFileName(c) {
+  const slug = String(c?.name || "campaign").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "campaign";
+  return `shinningstones-codes-${slug}.csv`;
+}
+
+document.getElementById("closeCodesDialog").addEventListener("click", () => codesDialog.close());
+codesDialog.addEventListener("close", () => {
+  state.codesCampaignId = null;
+  state.newCodes = [];
+  document.getElementById("newCodesOutput").value = "";
+});
+document.getElementById("copyNewCodesBtn").addEventListener("click", () => {
+  if (state.newCodes.length) copyText(state.newCodes.join("\n"), state.newCodes.length === 1 ? "Code" : "Codes");
+});
+document.getElementById("downloadNewCodesBtn").addEventListener("click", () => {
+  const c = state.campaigns.find(item => item.id === state.codesCampaignId);
+  if (!state.newCodes.length) return;
+  downloadCsv(codesFileName(c), ["Code", "Uses per code", "Campaign", "Discount"],
+    state.newCodes.map(code => [code, state.newCodesUses, c?.name, c ? campaignTerms(c) : ""]));
+});
+document.getElementById("exportCodesCsvBtn").addEventListener("click", () => {
+  const c = state.campaigns.find(item => item.id === state.codesCampaignId);
+  if (!state.codes.length) {
+    showToast("No codes to export yet.");
+    return;
+  }
+  downloadCsv(codesFileName(c), ["Code", "Status", "Used", "Uses per code", "Issued", "Revoked", "Revoke reason"],
+    state.codes.map(code => [code.code, code.status, code.used, code.maxRedemptions, formatDateTime(code.createdAt),
+      code.revokedAt ? formatDateTime(code.revokedAt) : "", code.revokeReason || ""]));
+  showToast("Codes CSV downloaded");
+});
+document.getElementById("codeStatusFilters").addEventListener("click", event => {
+  const btn = event.target.closest("[data-code-status]");
+  if (!btn) return;
+  state.codeStatusFilter = btn.dataset.codeStatus;
+  document.querySelectorAll("#codeStatusFilters button").forEach(b => b.classList.toggle("active", b === btn));
+  renderCodesTable();
+});
+document.getElementById("codeSearchInput").addEventListener("input", renderCodesTable);
+document.getElementById("campaignSearchInput").addEventListener("input", renderCampaignsTable);
+document.getElementById("campaignStatusFilters").addEventListener("click", event => {
+  const btn = event.target.closest("[data-campaign-status]");
+  if (!btn) return;
+  state.campaignStatusFilter = btn.dataset.campaignStatus;
+  document.querySelectorAll("#campaignStatusFilters button").forEach(b => b.classList.toggle("active", b === btn));
+  renderCampaignsTable();
+});
+
 function renderAll() {
   renderNavCounts();
+  renderCampaignsTable();
   renderAttentionStrip();
   renderOverview();
   renderOrdersTable();
@@ -806,12 +1365,17 @@ async function openOrderDetail(orderId) {
   state.selectedOrderItems = [];
 
   document.getElementById("orderDetailTitle").textContent = `Order ${order.orderNumber}`;
-  document.getElementById("orderDetailSubtitle").textContent = `Placed on ${formatDateTime(order.createdAt)} · ${order.paymentMethod}`;
+  document.getElementById("orderDetailSubtitle").textContent = `Placed on ${formatDateTime(order.createdAt)} · ${paymentOf(order)}`;
   document.getElementById("orderMetaGrid").innerHTML = `
-    <div><span>Customer</span><strong>${escapeHtml(order.customerName)}</strong><br>${escapeHtml(order.userEmail)}</div>
+    <div><span>Customer${order.userId ? "" : " (guest, no account)"}</span><strong>${escapeHtml(order.customerName)}</strong><br>${escapeHtml(order.userEmail)}</div>
     <div><span>Phone</span><strong>${escapeHtml(order.customerPhone)}</strong></div>
+    <div><span>Payment</span>${paymentBadge(order)} <strong>${escapeHtml(paymentOf(order))}</strong><br>${
+      paymentOf(order) === "UPI"
+        ? `Check your UPI app for ${escapeHtml(formatInr(order.total))} with note ${escapeHtml(order.orderNumber)} before confirming.`
+        : `Collect ${escapeHtml(formatInr(order.total))} in cash on delivery.`}</div>
     <div><span>Delivery Address</span>${escapeHtml(order.customerAddress)}<br>${escapeHtml(order.customerCity)}, ${escapeHtml(order.customerState)} — ${escapeHtml(order.customerPincode)}</div>
-    <div><span>Summary</span>${escapeHtml(String(order.itemsCount))} item(s) · Status: <strong>${escapeHtml(order.status)}</strong></div>
+    <div><span>Summary</span>${escapeHtml(String(order.itemsCount))} item(s) · Status: <strong>${escapeHtml(order.status)}</strong><br>Items ${escapeHtml(formatInr(Number(order.total) - (Number(order.deliveryCharge) || 0) + (Number(order.discount) || 0)))}${
+      Number(order.discount) > 0 ? ` − promo <strong>${escapeHtml(order.promoCode)}</strong> ${escapeHtml(formatInr(order.discount))}` : ""} + delivery ${escapeHtml(Number(order.deliveryCharge) > 0 ? formatInr(order.deliveryCharge) : "free")}</div>
   `;
   document.getElementById("orderDetailTotal").textContent = formatInr(order.total);
   document.getElementById("orderStatusSelect").value = order.status;
@@ -844,6 +1408,24 @@ async function openOrderDetail(orderId) {
 
 document.getElementById("closeOrderDetail").addEventListener("click", () => orderDetailDialog.close());
 
+/**
+ * Tells the customer about the order's current status (Edge Function "order-notify": email via Resend,
+ * and a web push via OneSignal if they allowed notifications). Each status is sent at most once,
+ * so calling this after a notes-only change sends nothing.
+ * Returns a short note for the toast.
+ */
+async function emailCustomerAboutOrder(orderId) {
+  try {
+    const { data, error, sessionEnded } = await notifyOrder(orderId);
+    if (sessionEnded) return " (customer not emailed: your sign-in has ended, please sign in again)";
+    if (error) return " (customer email failed — check the order-notify logs)";
+    const told = [data?.customerEmailed && "emailed", data?.customerPushed && "sent a push"].filter(Boolean);
+    return told.length ? ` · customer ${told.join(" and ")}` : "";
+  } catch {
+    return " (customer email failed)";
+  }
+}
+
 document.getElementById("orderUpdateForm").addEventListener("submit", async event => {
   event.preventDefault();
   if (!state.selectedOrder) return;
@@ -851,13 +1433,26 @@ document.getElementById("orderUpdateForm").addEventListener("submit", async even
   const nextStatus = document.getElementById("orderStatusSelect").value;
   const nextNotes = document.getElementById("orderNotesInput").value.trim().slice(0, 300);
 
+  // Confirmed, shipped and delivered orders must have their stock taken out first. The database refuses
+  // if there isn't enough stock left (for example, the last piece went to an order confirmed earlier).
+  const needsStock = ["confirmed", "shipped", "delivered"].includes(nextStatus) && !state.selectedOrder.stockDeducted;
+
   try {
-    unwrap(await supabase.from("orders").update({ status: nextStatus, notes: nextNotes }).eq("id", orderId));
+    if (needsStock) {
+      unwrap(await supabase.rpc("admin_confirm_order", { p_order_id: orderId, p_notes: nextNotes }));
+    }
+    if (!needsStock || nextStatus !== "confirmed") {
+      unwrap(await supabase.from("orders").update({ status: nextStatus, notes: nextNotes }).eq("id", orderId));
+    }
+    const orderNumber = state.selectedOrder.orderNumber;
     orderDetailDialog.close();
-    showToast(`Order ${state.selectedOrder.orderNumber} updated to ${nextStatus}`);
+    const emailNote = await emailCustomerAboutOrder(orderId);
+    showToast(`Order ${orderNumber} updated to ${nextStatus}${emailNote}`);
     await loadAllAdminData();
   } catch (error) {
     reportError(error, OperationType.UPDATE, `orders/${orderId}`);
+    // The stock step may have gone through before the status change failed: show what was saved.
+    if (needsStock) await loadAllAdminData();
   }
 });
 
@@ -877,7 +1472,8 @@ document.getElementById("deductStockBtn").addEventListener("click", async () => 
       p_notes: document.getElementById("orderNotesInput").value.trim().slice(0, 300)
     }));
     orderDetailDialog.close();
-    showToast(`Inventory updated for ${order.orderNumber}`);
+    const emailNote = await emailCustomerAboutOrder(order.id);
+    showToast(`Inventory updated for ${order.orderNumber}${emailNote}`);
     await loadAllAdminData();
   } catch (error) {
     reportError(error, OperationType.WRITE, `orders/${order.id}`);
@@ -1231,11 +1827,12 @@ async function toggleUserStatus(uid) {
 async function sendUserPasswordReset(uid) {
   const target = state.users.find(u => u.uid === uid);
   if (!target?.email) return;
-  const googleOnly = !(target.providers || []).includes("password");
+  const socialOnly = !(target.providers || []).includes("password");
+  const via = providerLabel(target);
   const ok = await askConfirmation(
     "Send password reset email",
-    googleOnly
-      ? `${target.email} signs in with Google, so their Google password is managed by Google and can't be reset here. ` +
+    socialOnly
+      ? `${target.email} signs in with ${via}, so that password is managed by ${via} and can't be reset here. ` +
         "This email lets them create a separate password for signing in with email instead. Send it?"
       : `Email ${target.email} a secure link to choose a new password? You will never see their password.`,
     "Send email"
@@ -1301,6 +1898,7 @@ function renderUserDetail(uid) {
         <tr>
           <td><div class="cell-main">${escapeHtml(o.orderNumber)}</div><div class="cell-sub">${escapeHtml(formatDateTime(o.createdAt))}</div></td>
           <td><div class="cell-sub">${escapeHtml(o.itemsSummary)}</div></td>
+          <td>${paymentBadge(o)}</td>
           <td><span class="status-text status-${escapeHtml(o.status)}">${escapeHtml(o.status)}</span></td>
           <td class="num"><strong>${escapeHtml(formatInr(o.total))}</strong></td>
           <td class="num"><button class="btn-xs" type="button" data-user-open-order="${escapeHtml(o.id)}">Open</button></td>
@@ -1561,8 +2159,11 @@ document.getElementById("storeSettingsForm").addEventListener("submit", async ev
 
 function downloadCsv(filename, headers, rows) {
   const escapeCell = value => {
-    const str = String(value ?? "");
-    return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    let str = String(value ?? "");
+    // Spreadsheet apps run cells starting with = + - @ as formulas (CSV injection). Customer-typed text
+    // (names, addresses) can start with them, so such cells get a leading ' unless they are plain numbers.
+    if (/^[=+\-@\t\r]/.test(str) && !/^[+-]?\d+(\.\d+)?$/.test(str)) str = `'${str}`;
+    return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
   };
   const csv = [
     headers.map(escapeCell).join(","),
@@ -1581,11 +2182,12 @@ function downloadCsv(filename, headers, rows) {
 
 document.getElementById("exportOrdersCsvBtn").addEventListener("click", () => {
   downloadCsv(
-    "jwelforyou-orders.csv",
-    ["Order Number", "Status", "Customer", "Phone", "Email", "Address", "City", "State", "PIN", "Items", "Total INR", "Created At"],
+    "shinningstones-orders.csv",
+    ["Order Number", "Status", "Payment", "Customer", "Phone", "Email", "Address", "City", "State", "PIN", "Items", "Promo Code", "Discount INR", "Total INR", "Created At"],
     state.orders.map(o => [
       o.orderNumber,
       o.status,
+      paymentOf(o),
       o.customerName,
       o.customerPhone,
       o.userEmail,
@@ -1594,6 +2196,8 @@ document.getElementById("exportOrdersCsvBtn").addEventListener("click", () => {
       o.customerState,
       o.customerPincode,
       o.itemsSummary,
+      o.promoCode || "",
+      o.discount || 0,
       o.total,
       formatDateTime(o.createdAt)
     ])
@@ -1603,7 +2207,7 @@ document.getElementById("exportOrdersCsvBtn").addEventListener("click", () => {
 
 document.getElementById("exportInventoryCsvBtn").addEventListener("click", () => {
   downloadCsv(
-    "jwelforyou-inventory.csv",
+    "shinningstones-inventory.csv",
     ["Product ID", "Name", "SKU", "Category", "Price INR", "MRP INR", "Stock", "Visible", "Rating", "Reviews", "Badge"],
     state.products.map(p => [
       p.id, p.name, p.sku, p.category, p.price, p.oldPrice, p.stock,
@@ -1615,7 +2219,7 @@ document.getElementById("exportInventoryCsvBtn").addEventListener("click", () =>
 
 document.getElementById("exportSubscribersCsvBtn").addEventListener("click", () => {
   downloadCsv(
-    "jwelforyou-subscribers.csv",
+    "shinningstones-subscribers.csv",
     ["Email", "Status", "Subscribed At"],
     state.subscribers.map(s => [s.email, s.status, formatDateTime(s.createdAt)])
   );
@@ -1664,6 +2268,15 @@ document.body.addEventListener("click", async event => {
     userDetailDialog.close();
     return openOrderDetail(userOrderBtn.dataset.userOpenOrder);
   }
+
+  const campaignBtn = event.target.closest("[data-campaign-action]");
+  if (campaignBtn) return handleCampaignAction(campaignBtn.dataset.campaignAction, campaignBtn.dataset.campaignId);
+
+  const revokeBtn = event.target.closest("[data-revoke-code]");
+  if (revokeBtn) return revokePromoCode(revokeBtn.dataset.revokeCode);
+
+  const copyBtn = event.target.closest("[data-copy-code]");
+  if (copyBtn) return copyText(copyBtn.dataset.copyCode, copyBtn.dataset.copyCode);
 
   const reviewBtn = event.target.closest("[data-review-action]");
   if (reviewBtn) return handleReviewAction(reviewBtn.dataset.reviewAction, reviewBtn.dataset.reviewId);
@@ -1716,6 +2329,7 @@ document.getElementById("orderStatusFilters").addEventListener("click", event =>
 });
 
 document.getElementById("orderSearchInput").addEventListener("input", renderOrdersTable);
+document.getElementById("orderPaymentFilter").addEventListener("change", renderOrdersTable);
 document.getElementById("inventorySearchInput").addEventListener("input", renderInventoryTable);
 document.getElementById("inventoryCategoryFilter").addEventListener("change", renderInventoryTable);
 document.getElementById("inventoryStockFilter").addEventListener("change", renderInventoryTable);

@@ -4,14 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#eaf6ff">
-  <title>Admin Console — jwelforyou</title>
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin Console — ShinningStones</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="promotions.css">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
 </head>
 <body class="admin-body">
   <section class="admin-gate" id="adminGate">
     <div class="admin-gate-card">
-      <a class="brand" href="./">jwelforyou<span>.</span></a>
+      <a class="brand" href="./" aria-label="ShinningStones home"><img class="brand-logo" src="logo.png" width="640" height="473" alt="ShinningStones"></a>
       <h1 id="gateTitle">Loading console...</h1>
       <p id="gateMessage">Checking your administrator session and database connection.</p>
       <div class="admin-gate-actions" id="gateActions"></div>
@@ -21,7 +26,7 @@
   <div class="admin-shell" id="adminShell" hidden>
     <aside class="admin-sidebar" id="adminSidebar" aria-label="Admin navigation">
       <div class="admin-sidebar-brand">
-        <a class="brand" href="./">jwelforyou<span>.</span></a>
+        <a class="brand" href="./" aria-label="ShinningStones home"><img class="brand-logo" src="logo.png" width="640" height="473" alt="ShinningStones"></a>
         <span class="admin-sidebar-subtitle">Store Administration</span>
       </div>
 
@@ -40,6 +45,15 @@
         <button class="admin-nav-btn" type="button" data-tab="reviews">
           <span>Reviews</span>
           <span class="admin-nav-count" id="navReviewsCount" title="Reviews waiting for approval">0</span>
+        </button>
+        <span class="admin-nav-group" id="marketingNavLabel">Marketing</span>
+        <button class="admin-nav-btn" type="button" data-tab="promotions">
+          <span>Campaigns</span>
+          <span class="admin-nav-count" id="navPromotionsCount" title="Campaigns showing on the store now">0</span>
+        </button>
+        <button class="admin-nav-btn" type="button" data-tab="campaigns">
+          <span>Promo codes</span>
+          <span class="admin-nav-count" id="navCampaignsCount" title="Running discount campaigns">0</span>
         </button>
         <button class="admin-nav-btn" type="button" data-tab="users">
           <span>Users &amp; Roles</span>
@@ -148,6 +162,11 @@
                 <button type="button" data-status="cancelled">Cancelled</button>
               </div>
               <div class="toolbar-group">
+                <select class="admin-input" id="orderPaymentFilter" aria-label="Filter orders by payment">
+                  <option value="All">All payments</option>
+                  <option value="UPI">UPI</option>
+                  <option value="Cash on Delivery">Cash on Delivery</option>
+                </select>
                 <input class="admin-input" id="orderSearchInput" type="search" placeholder="Search order #, name, phone, city...">
               </div>
             </div>
@@ -235,6 +254,69 @@
               </div>
             </div>
             <div class="table-wrap" id="reviewsTableWrap"></div>
+          </div>
+        </section>
+
+        <!-- Campaigns Tab -->
+        <section class="admin-tab-panel" id="tab-campaigns" hidden>
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h2>Promo Campaigns</h2>
+                <p>Set up a discount, issue promo codes, then start the campaign. Closing a campaign is permanent and revokes all of its codes at once. Orders already placed keep their discount.</p>
+              </div>
+              <button class="primary-btn" id="openNewCampaignBtn" type="button">New campaign</button>
+            </div>
+            <div class="panel-toolbar">
+              <div class="segmented-bar" id="campaignStatusFilters" role="tablist" aria-label="Filter campaigns by status">
+                <button class="active" type="button" data-campaign-status="All">All</button>
+                <button type="button" data-campaign-status="draft">Draft</button>
+                <button type="button" data-campaign-status="active">Running</button>
+                <button type="button" data-campaign-status="closed">Closed</button>
+              </div>
+              <input class="admin-input" id="campaignSearchInput" type="search" placeholder="Search campaign name...">
+            </div>
+            <div class="table-wrap" id="campaignsTableWrap"></div>
+          </div>
+        </section>
+
+        <!-- Marketing / Campaigns Tab (promotional popups, bars, banners) -->
+        <section class="admin-tab-panel" id="tab-promotions" hidden>
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h2>Promotional campaigns</h2>
+                <p>Popups, announcement bars, banners and offers shown on your store. Published changes appear on visitors' next page view — no website update needed. All times are India Standard Time (IST).</p>
+              </div>
+              <button class="primary-btn" id="newPromotionBtn" type="button">New campaign</button>
+            </div>
+            <div class="panel-toolbar">
+              <div class="segmented-bar" id="promotionStatusFilters" role="tablist" aria-label="Filter campaigns by status">
+                <button class="active" type="button" data-promo-filter="all">All</button>
+                <button type="button" data-promo-filter="active">Active</button>
+                <button type="button" data-promo-filter="scheduled">Scheduled</button>
+                <button type="button" data-promo-filter="draft">Draft</button>
+                <button type="button" data-promo-filter="paused">Paused</button>
+                <button type="button" data-promo-filter="expired">Expired</button>
+                <button type="button" data-promo-filter="archived">Archived</button>
+              </div>
+              <input class="admin-input" id="promotionSearchInput" type="search" placeholder="Search campaigns...">
+            </div>
+            <div class="promo-range" role="group" aria-label="Analytics period">
+              <span class="promo-range-label">Performance from</span>
+              <input class="admin-input" id="promoRangeFrom" type="date" aria-label="Start date (IST)">
+              <span>to</span>
+              <input class="admin-input" id="promoRangeTo" type="date" aria-label="End date (IST)">
+              <div class="segmented-bar" id="promoRangePresets">
+                <button type="button" data-range-days="7">7 days</button>
+                <button class="active" type="button" data-range-days="30">30 days</button>
+                <button type="button" data-range-days="90">90 days</button>
+                <button type="button" data-range-days="0">All time</button>
+              </div>
+            </div>
+            <div class="kpi-grid promo-kpis" id="promoKpis"></div>
+            <div id="promoConflicts"></div>
+            <div class="table-wrap" id="promotionsTableWrap"></div>
           </div>
         </section>
 
@@ -464,6 +546,465 @@
           <button class="primary-btn" id="saveProductBtn" type="submit">Save product</button>
         </div>
       </form>
+    </div>
+  </dialog>
+
+  <!-- Add / Edit Campaign Dialog -->
+  <dialog class="account-dialog dialog-wide" id="campaignDialog" aria-labelledby="campaignDialogTitle">
+    <div class="checkout-content">
+      <div class="account-header">
+        <div>
+          <h2 id="campaignDialogTitle">New campaign</h2>
+          <p class="account-subtitle" id="campaignDialogSubtitle">New campaigns start as drafts: their codes don't work until you start the campaign.</p>
+        </div>
+        <button class="dialog-close" id="closeCampaignDialog" type="button" aria-label="Close campaign editor">×</button>
+      </div>
+      <form class="account-form" id="campaignForm" novalidate>
+        <div class="checkout-fields">
+          <label class="full-width">
+            Campaign name <span class="cell-sub">(only admins see this)</span>
+            <input class="admin-input" name="name" type="text" required minlength="2" maxlength="80" placeholder="e.g. Diwali Sale 2026">
+          </label>
+          <label>
+            Discount type
+            <select class="admin-select" name="discountType" required>
+              <option value="percent">Percentage off the items</option>
+              <option value="fixed">Fixed amount off (₹)</option>
+            </select>
+          </label>
+          <label>
+            <span id="campaignValueLabel">Discount (%)</span>
+            <input class="admin-input" name="discountValue" type="number" required min="1" max="90" step="1" inputmode="numeric">
+          </label>
+          <label id="campaignMaxField">
+            Largest discount (₹) <span class="cell-sub">(optional cap)</span>
+            <input class="admin-input" name="maxDiscount" type="number" min="1" max="100000" step="1" inputmode="numeric" placeholder="No cap">
+          </label>
+          <label>
+            Minimum order (₹)
+            <input class="admin-input" name="minOrderValue" type="number" required min="0" max="1000000" step="1" inputmode="numeric" value="0">
+            <span class="cell-sub" id="campaignMinHint">Items total.</span>
+          </label>
+          <label>
+            Uses per customer
+            <input class="admin-input" name="perCustomerLimit" type="number" required min="1" max="100" step="1" inputmode="numeric" value="1">
+          </label>
+          <label>
+            Ends on <span class="cell-sub">(optional)</span>
+            <input class="admin-input" name="endsAt" type="datetime-local">
+          </label>
+          <label class="full-width">
+            Notes <span class="cell-sub">(optional, only admins see this)</span>
+            <textarea class="admin-textarea" name="description" maxlength="300" placeholder="Who the codes are for, where they were shared..."></textarea>
+          </label>
+        </div>
+        <p class="cell-sub" id="campaignLockedNote" hidden>This campaign is running, so its discount can't be changed. You can still rename it, edit the notes or change the end date.</p>
+        <p class="auth-error" id="campaignFormError" role="alert"></p>
+        <div class="modal-actions">
+          <button class="secondary-btn" id="cancelCampaignBtn" type="button">Cancel</button>
+          <button class="primary-btn" id="saveCampaignBtn" type="submit">Save campaign</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Promo Codes Dialog -->
+  <dialog class="account-dialog dialog-wide" id="codesDialog" aria-labelledby="codesDialogTitle">
+    <div class="checkout-content">
+      <div class="account-header">
+        <div>
+          <h2 id="codesDialogTitle">Promo codes</h2>
+          <p class="account-subtitle" id="codesDialogSubtitle"></p>
+        </div>
+        <button class="dialog-close" id="closeCodesDialog" type="button" aria-label="Close promo codes">×</button>
+      </div>
+      <form class="account-form issue-codes-form" id="issueCodesForm" novalidate>
+        <div class="checkout-fields">
+          <label>
+            Issue
+            <select class="admin-select" name="mode">
+              <option value="custom">One code I choose (e.g. DIWALI25)</option>
+              <option value="random">Random codes (one per customer)</option>
+            </select>
+          </label>
+          <label id="issueCodeField">
+            Code
+            <input class="admin-input promo-code-input" name="code" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="DIWALI25">
+            <span class="cell-sub">4–32 letters, numbers and dashes. A code can never be reused.</span>
+          </label>
+          <label id="issueCountField" hidden>
+            How many codes
+            <input class="admin-input" name="count" type="number" min="1" max="500" step="1" value="10" inputmode="numeric">
+          </label>
+          <label>
+            Uses per code <span class="cell-sub">(orders in total)</span>
+            <input class="admin-input" name="maxRedemptions" type="number" min="1" max="100000" step="1" value="100" inputmode="numeric">
+          </label>
+        </div>
+        <p class="auth-error" id="issueCodesError" role="alert"></p>
+        <div class="modal-actions" style="justify-content: flex-start;">
+          <button class="primary-btn" id="issueCodesBtn" type="submit">Issue codes</button>
+        </div>
+      </form>
+      <div class="new-codes-box" id="newCodesBox" hidden>
+        <strong id="newCodesTitle">New codes</strong>
+        <textarea class="admin-textarea" id="newCodesOutput" readonly rows="4" aria-label="New codes"></textarea>
+        <div class="toolbar-group">
+          <button class="btn-xs" id="copyNewCodesBtn" type="button">Copy</button>
+          <button class="btn-xs" id="downloadNewCodesBtn" type="button">Download CSV</button>
+        </div>
+      </div>
+      <div class="panel-toolbar">
+        <div class="segmented-bar" id="codeStatusFilters" role="tablist" aria-label="Filter codes by status">
+          <button class="active" type="button" data-code-status="All">All</button>
+          <button type="button" data-code-status="active">Active</button>
+          <button type="button" data-code-status="revoked">Revoked</button>
+        </div>
+        <div class="toolbar-group">
+          <input class="admin-input" id="codeSearchInput" type="search" placeholder="Search code...">
+          <button class="btn-xs" id="exportCodesCsvBtn" type="button">Export CSV</button>
+        </div>
+      </div>
+      <div class="table-wrap" id="codesTableWrap"></div>
+    </div>
+  </dialog>
+
+  <!-- Campaign editor (step by step) -->
+  <dialog class="account-dialog promo-editor-dialog" id="promoEditorDialog" aria-labelledby="promoEditorTitle">
+    <div class="promo-editor">
+      <header class="promo-editor-head">
+        <div>
+          <h2 id="promoEditorTitle">New campaign</h2>
+          <p class="account-subtitle" id="promoEditorSubtitle">Draft · not visible to customers</p>
+        </div>
+        <button class="dialog-close" id="closePromoEditor" type="button" aria-label="Close campaign editor">×</button>
+      </header>
+      <ol class="promo-steps" id="promoSteps">
+        <li><button type="button" data-step="1"><span>1</span>Format</button></li>
+        <li><button type="button" data-step="2"><span>2</span>Template</button></li>
+        <li><button type="button" data-step="3"><span>3</span>Content</button></li>
+        <li><button type="button" data-step="4"><span>4</span>Appearance</button></li>
+        <li><button type="button" data-step="5"><span>5</span>Who &amp; where</button></li>
+        <li><button type="button" data-step="6"><span>6</span>Schedule</button></li>
+        <li><button type="button" data-step="7"><span>7</span>Preview</button></li>
+        <li><button type="button" data-step="8"><span>8</span>Publish</button></li>
+      </ol>
+      <div class="promo-editor-main">
+        <form class="promo-editor-form" id="promoEditorForm" novalidate>
+          <!-- 1. Format -->
+          <fieldset class="promo-step" data-step-panel="1">
+            <legend>How should the campaign appear?</legend>
+            <p class="step-help">You can change this later. The preview on the right updates as you go.</p>
+            <div class="choice-grid" id="promoFormatChoices"></div>
+          </fieldset>
+
+          <!-- 2. Template -->
+          <fieldset class="promo-step" data-step-panel="2" hidden>
+            <legend>Start from a template</legend>
+            <p class="step-help">A template fills in colours, fonts and sample wording that you can change in the next steps.</p>
+            <div class="choice-grid templates" id="promoTemplateChoices"></div>
+          </fieldset>
+
+          <!-- 3. Content -->
+          <fieldset class="promo-step" data-step-panel="3" hidden>
+            <legend>What should it say?</legend>
+            <div class="field-grid">
+              <label class="full">Campaign name <span class="cell-sub">(only admins see this)</span>
+                <input class="admin-input" data-k="name" type="text" maxlength="80" placeholder="e.g. Diwali popup 2026" required>
+              </label>
+              <label class="full">Headline <span class="cell-sub">(required, up to 90 characters)</span>
+                <input class="admin-input" data-k="content.headline" type="text" maxlength="90" placeholder="e.g. The Festive Sparkle Sale">
+              </label>
+              <label class="full">Subheading <span class="cell-sub">(optional)</span>
+                <input class="admin-input" data-k="content.subheading" type="text" maxlength="140">
+              </label>
+              <label class="full">Description <span class="cell-sub">(optional)</span>
+                <textarea class="admin-textarea" data-k="content.description" maxlength="400" rows="3"></textarea>
+              </label>
+              <label>Discount highlight <span class="cell-sub">(optional, e.g. 20% OFF)</span>
+                <input class="admin-input" data-k="content.discountText" type="text" maxlength="40">
+              </label>
+              <div class="full image-field">
+                <span class="field-label">Image <span class="cell-sub">(optional · JPG, PNG or WebP · resized automatically)</span></span>
+                <div class="image-field-row">
+                  <img class="image-field-thumb" id="promoImageThumb" alt="" hidden>
+                  <div class="image-field-actions">
+                    <label class="btn-xs photo-upload-btn">Upload image<input id="promoImageUpload" type="file" accept="image/jpeg,image/png,image/webp" hidden></label>
+                    <button class="btn-xs danger" id="promoImageRemove" type="button" hidden>Remove image</button>
+                    <input class="admin-input" data-k="content.imageUrl" type="url" placeholder="…or paste an https:// image address" maxlength="600">
+                  </div>
+                </div>
+              </div>
+              <label class="full">Image description <span class="cell-sub">(for screen readers, e.g. "Gold kundan necklace set")</span>
+                <input class="admin-input" data-k="content.imageAlt" type="text" maxlength="140">
+              </label>
+            </div>
+            <h3 class="step-subtitle">Promo code</h3>
+            <div class="field-grid">
+              <label class="full">Show a promo code <span class="cell-sub">(shared codes from Marketing → Promo codes)</span>
+                <select class="admin-select full" data-k="couponCodeId" id="promoCouponSelect"><option value="">No promo code</option></select>
+              </label>
+              <label class="check-line full"><input type="checkbox" data-k="content.showCoupon" data-type="bool"> Show the code with a Copy button</label>
+              <p class="cell-sub full" id="promoCouponHint"></p>
+            </div>
+            <h3 class="step-subtitle">Buttons</h3>
+            <div class="field-grid">
+              <label>Main button text
+                <input class="admin-input" data-k="content.primaryText" type="text" maxlength="32" placeholder="e.g. Shop now">
+              </label>
+              <div class="dest-field" data-dest="primary"><span class="field-label">Main button leads to</span></div>
+              <label>Second button text <span class="cell-sub">(optional)</span>
+                <input class="admin-input" data-k="content.secondaryText" type="text" maxlength="32" placeholder="e.g. Maybe later">
+              </label>
+              <div class="dest-field" data-dest="secondary"><span class="field-label">Second button leads to</span></div>
+              <label class="check-line full" id="promoShowCloseField"><input type="checkbox" data-k="content.showClose" data-type="bool"> Show a close (×) button</label>
+            </div>
+          </fieldset>
+
+          <!-- 4. Appearance -->
+          <fieldset class="promo-step" data-step-panel="4" hidden>
+            <legend>Make it look right</legend>
+            <h3 class="step-subtitle">Colours</h3>
+            <div class="field-grid colours">
+              <div class="color-field"><span class="field-label">Background</span><span class="color-pair"><input type="color" data-k="design.bgColor" data-type="color"><input class="admin-input" data-hex-for="design.bgColor" maxlength="7" aria-label="Background colour code"></span></div>
+              <div class="color-field"><span class="field-label"><label class="check-line"><input type="checkbox" id="promoGradientToggle"> Gradient to</label></span><span class="color-pair"><input type="color" data-k="design.bgColor2" data-type="color" id="promoGradientColor"><input class="admin-input" data-hex-for="design.bgColor2" maxlength="7" aria-label="Gradient colour code"></span></div>
+              <div class="color-field"><span class="field-label">Text</span><span class="color-pair"><input type="color" data-k="design.textColor" data-type="color"><input class="admin-input" data-hex-for="design.textColor" maxlength="7" aria-label="Text colour code"></span></div>
+              <div class="color-field"><span class="field-label">Highlight</span><span class="color-pair"><input type="color" data-k="design.accentColor" data-type="color"><input class="admin-input" data-hex-for="design.accentColor" maxlength="7" aria-label="Highlight colour code"></span></div>
+              <div class="color-field"><span class="field-label">Button</span><span class="color-pair"><input type="color" data-k="design.buttonBg" data-type="color"><input class="admin-input" data-hex-for="design.buttonBg" maxlength="7" aria-label="Button colour code"></span></div>
+              <div class="color-field"><span class="field-label">Button text</span><span class="color-pair"><input type="color" data-k="design.buttonText" data-type="color"><input class="admin-input" data-hex-for="design.buttonText" maxlength="7" aria-label="Button text colour code"></span></div>
+              <label class="range-field" id="promoGradientAngleField">Gradient angle <output data-out-for="design.gradientAngle"></output>
+                <input type="range" min="0" max="360" step="5" data-k="design.gradientAngle" data-type="int">
+              </label>
+              <label>In dark mode
+                <select class="admin-select full" data-k="design.theme">
+                  <option value="fixed">Keep these colours</option>
+                  <option value="auto">Use the store's dark colours</option>
+                </select>
+              </label>
+            </div>
+            <h3 class="step-subtitle">Text &amp; buttons</h3>
+            <div class="field-grid">
+              <label>Font
+                <select class="admin-select full" data-k="design.font">
+                  <option value="serif">Classic serif (Georgia)</option>
+                  <option value="elegant">Elegant display (Didot / Bodoni)</option>
+                  <option value="sans">Clean sans-serif (Inter)</option>
+                  <option value="modern">Modern (Avenir)</option>
+                </select>
+              </label>
+              <label>Text alignment
+                <select class="admin-select full" data-k="design.textAlign">
+                  <option value="center">Centred</option>
+                  <option value="left">Left</option>
+                </select>
+              </label>
+              <label class="range-field">Headline size <output data-out-for="design.headlineSize" data-unit="px"></output>
+                <input type="range" min="14" max="60" data-k="design.headlineSize" data-type="int">
+              </label>
+              <label class="range-field">Text size <output data-out-for="design.bodySize" data-unit="px"></output>
+                <input type="range" min="12" max="22" data-k="design.bodySize" data-type="int">
+              </label>
+              <label>Button style
+                <select class="admin-select full" data-k="design.buttonStyle">
+                  <option value="solid">Solid</option>
+                  <option value="pill">Rounded pill</option>
+                  <option value="outline">Outline</option>
+                  <option value="underline">Underlined text</option>
+                </select>
+              </label>
+              <label class="range-field">Corner rounding <output data-out-for="design.radius" data-unit="px"></output>
+                <input type="range" min="0" max="40" data-k="design.radius" data-type="int">
+              </label>
+            </div>
+            <h3 class="step-subtitle">Size, layout &amp; motion</h3>
+            <div class="field-grid">
+              <label class="range-field" id="promoWidthField">Width <output data-out-for="design.width" data-unit="px"></output>
+                <input type="range" min="280" max="1100" step="10" data-k="design.width" data-type="int">
+              </label>
+              <label id="promoPositionField">Position
+                <select class="admin-select full" data-k="design.position" id="promoPositionSelect"></select>
+              </label>
+              <label id="promoImagePlacementField">Image placement
+                <select class="admin-select full" data-k="design.imagePlacement">
+                  <option value="top">Above the text</option>
+                  <option value="left">Left of the text</option>
+                  <option value="right">Right of the text</option>
+                  <option value="background">Behind the text</option>
+                  <option value="none">Don't show the image</option>
+                </select>
+              </label>
+              <label class="range-field" id="promoBackdropField">Page dimming behind popup <output data-out-for="design.backdropOpacity" data-unit="%"></output>
+                <input type="range" min="0" max="90" step="5" data-k="design.backdropOpacity" data-type="int">
+              </label>
+              <label>Entrance animation
+                <select class="admin-select full" data-k="design.animationIn">
+                  <option value="fade">Fade in</option><option value="slide-up">Slide up</option><option value="slide-down">Slide down</option>
+                  <option value="slide-side">Slide from the side</option><option value="zoom">Zoom in</option><option value="none">None</option>
+                </select>
+              </label>
+              <label>Exit animation
+                <select class="admin-select full" data-k="design.animationOut">
+                  <option value="fade">Fade out</option><option value="slide-up">Slide down &amp; out</option><option value="slide-down">Slide up &amp; out</option>
+                  <option value="slide-side">Slide to the side</option><option value="zoom">Shrink</option><option value="none">None</option>
+                </select>
+              </label>
+            </div>
+            <p class="cell-sub">Visitors who turn on "reduce motion" on their device see no animations.</p>
+          </fieldset>
+
+          <!-- 5. Targeting -->
+          <fieldset class="promo-step" data-step-panel="5" hidden>
+            <legend>Who sees it, where and when</legend>
+            <div id="promoTriggerSection">
+              <h3 class="step-subtitle">Show it…</h3>
+              <div class="radio-list" id="promoTriggerChoices">
+                <label><input type="radio" name="promoTrigger" data-k="rules.trigger.type" value="load"> As soon as the page loads</label>
+                <label><input type="radio" name="promoTrigger" data-k="rules.trigger.type" value="delay"> After <input class="admin-input mini" type="number" min="1" max="600" data-k="rules.trigger.delaySeconds" data-type="int"> seconds</label>
+                <label><input type="radio" name="promoTrigger" data-k="rules.trigger.type" value="scroll"> When the visitor has scrolled <input class="admin-input mini" type="number" min="5" max="100" data-k="rules.trigger.scrollPercent" data-type="int">% of the page</label>
+                <label><input type="radio" name="promoTrigger" data-k="rules.trigger.type" value="exit"> When the mouse heads to leave the page <span class="cell-sub">(computers only)</span></label>
+                <label><input type="radio" name="promoTrigger" data-k="rules.trigger.type" value="product_views"> After viewing <input class="admin-input mini" type="number" min="1" max="50" data-k="rules.trigger.productViews" data-type="int"> products</label>
+                <label><input type="radio" name="promoTrigger" data-k="rules.trigger.type" value="add_to_cart"> Right after something is added to the bag</label>
+              </div>
+            </div>
+            <p class="cell-sub" id="promoTriggerNote" hidden>Bars and banners appear as soon as the page loads.</p>
+            <h3 class="step-subtitle">To these visitors</h3>
+            <div class="field-grid">
+              <label>Visitors
+                <select class="admin-select full" data-k="rules.audience.visitors">
+                  <option value="all">Everyone</option>
+                  <option value="new">First-time visitors</option>
+                  <option value="returning">Returning visitors</option>
+                </select>
+              </label>
+              <label>Account
+                <select class="admin-select full" data-k="rules.audience.account">
+                  <option value="any">Signed in or not</option>
+                  <option value="signed_in">Signed-in customers</option>
+                  <option value="signed_out">Visitors who aren't signed in</option>
+                </select>
+              </label>
+              <label>Device
+                <select class="admin-select full" data-k="rules.audience.device">
+                  <option value="any">Phones and computers</option>
+                  <option value="mobile">Phones only</option>
+                  <option value="desktop">Computers only</option>
+                </select>
+              </label>
+              <label>Bag
+                <select class="admin-select full" data-k="rules.audience.cart">
+                  <option value="any">Any</option>
+                  <option value="has_items">Has items in the bag</option>
+                  <option value="empty">Bag is empty</option>
+                </select>
+              </label>
+            </div>
+            <h3 class="step-subtitle">On these pages</h3>
+            <div class="check-list" id="promoPagesSection">
+              <label><input type="checkbox" data-k="rules.pages.all" data-type="bool"> Every page of the shop</label>
+              <label><input type="checkbox" data-k="rules.pages.home" data-type="bool" data-page-option> Home page</label>
+              <label><input type="checkbox" data-k="rules.pages.collections" data-type="bool" data-page-option> Collection pages (Necklaces, Rings…)</label>
+              <label data-overlay-only><input type="checkbox" data-k="rules.pages.products" data-type="bool" data-page-option> Product pages</label>
+              <label data-overlay-only><input type="checkbox" data-k="rules.pages.cart" data-type="bool" data-page-option> Bag <span class="cell-sub">— when a shopper closes their bag with items still in it</span></label>
+              <label><input type="checkbox" data-k="rules.pages.info" data-type="bool" data-page-option> About, Shipping, Returns and Favourites</label>
+              <label class="full">Other addresses <span class="cell-sub">(optional, one per line, e.g. <code>/?category=Rings</code> or <code>#shipping</code>; * matches anything)</span>
+                <textarea class="admin-textarea" id="promoPathsInput" rows="2" data-page-option></textarea>
+              </label>
+            </div>
+            <p class="cell-sub" id="promoBannerPagesNote" hidden>Banners appear on the home page.</p>
+            <p class="help-tip">Campaigns never cover the bag, checkout, payment or sign-in windows. A popup that triggers while one is open waits until it is closed.</p>
+          </fieldset>
+
+          <!-- 6. Schedule -->
+          <fieldset class="promo-step" data-step-panel="6" hidden>
+            <legend>When and how often</legend>
+            <div class="field-grid">
+              <label>Starts <span class="cell-sub">(IST · leave empty to start when published)</span>
+                <input class="admin-input" type="datetime-local" id="promoStartsAt">
+              </label>
+              <label>Ends <span class="cell-sub">(IST · optional)</span>
+                <input class="admin-input" type="datetime-local" id="promoEndsAt">
+              </label>
+            </div>
+            <p class="cell-sub" id="promoScheduleSummary"></p>
+            <h3 class="step-subtitle">How often each visitor sees it</h3>
+            <div class="radio-list">
+              <label><input type="radio" name="promoFreq" data-k="frequency.mode" value="session"> Once per visit</label>
+              <label><input type="radio" name="promoFreq" data-k="frequency.mode" value="visitor"> Only once, ever</label>
+              <label><input type="radio" name="promoFreq" data-k="frequency.mode" value="interval"> At most once every <input class="admin-input mini" type="number" min="1" max="2160" data-k="frequency.intervalHours" data-type="int"> hours</label>
+              <label><input type="radio" name="promoFreq" data-k="frequency.mode" value="every_page"> On every page they open</label>
+            </div>
+            <div class="field-grid">
+              <label>Never more than <span class="cell-sub">(times per visitor · 0 = no limit)</span>
+                <input class="admin-input" type="number" min="0" max="1000" data-k="frequency.maxImpressions" data-type="int">
+              </label>
+              <label>Priority <span class="cell-sub">(0–100 · higher wins when several campaigns could show at once)</span>
+                <input class="admin-input" type="number" min="0" max="100" data-k="priority" data-type="int">
+              </label>
+              <label class="check-line full"><input type="checkbox" data-k="frequency.hideAfterDismiss" data-type="bool"> Stop showing it to a visitor who closed it</label>
+              <label class="check-line full"><input type="checkbox" data-k="frequency.hideAfterClick" data-type="bool"> Stop showing it to a visitor who clicked a button or copied the code</label>
+            </div>
+          </fieldset>
+
+          <!-- 7. Preview -->
+          <fieldset class="promo-step" data-step-panel="7" hidden>
+            <legend>Check it on phones and computers</legend>
+            <p class="step-help">Switch between computer and phone, and light and dark mode, above the preview. Use “Play again” to see the animation.</p>
+            <p class="step-help">The preview here is private. To try it on the real store, save it and choose “Open on store”: only you (signed in as an administrator) will see it there.</p>
+            <button class="secondary-btn" id="promoOpenOnStoreBtn" type="button">Open on store</button>
+            <p class="cell-sub" id="promoOpenOnStoreHint"></p>
+          </fieldset>
+
+          <!-- 8. Publish -->
+          <fieldset class="promo-step" data-step-panel="8" hidden>
+            <legend>Review and publish</legend>
+            <ul class="promo-summary" id="promoSummary"></ul>
+            <h3 class="step-subtitle">Ready to publish?</h3>
+            <ul class="promo-checklist" id="promoChecklist"></ul>
+          </fieldset>
+        </form>
+
+        <aside class="promo-preview-pane" aria-label="Live preview">
+          <div class="promo-preview-bar">
+            <div class="segmented-bar" id="promoDeviceToggle">
+              <button class="active" type="button" data-device="desktop">Computer</button>
+              <button type="button" data-device="mobile">Phone</button>
+            </div>
+            <div class="segmented-bar" id="promoThemeToggle">
+              <button class="active" type="button" data-preview-theme="light">Light</button>
+              <button type="button" data-preview-theme="dark">Dark</button>
+            </div>
+            <button class="btn-xs" id="promoReplayBtn" type="button">Play again</button>
+          </div>
+          <div class="promo-preview-stage" id="promoPreviewStage">
+            <iframe id="promoPreviewFrame" title="Campaign preview" tabindex="-1"></iframe>
+          </div>
+        </aside>
+      </div>
+      <footer class="promo-editor-foot">
+        <p class="auth-error" id="promoEditorError" role="alert"></p>
+        <div class="promo-editor-buttons">
+          <button class="secondary-btn" id="promoBackBtn" type="button">Back</button>
+          <button class="secondary-btn" id="promoSaveDraftBtn" type="button">Save draft</button>
+          <button class="primary-btn" id="promoNextBtn" type="button">Next</button>
+          <button class="primary-btn" id="promoPublishBtn" type="button" hidden>Publish</button>
+        </div>
+      </footer>
+    </div>
+  </dialog>
+
+  <!-- Campaign performance -->
+  <dialog class="account-dialog dialog-wide" id="promoStatsDialog" aria-labelledby="promoStatsTitle">
+    <div class="checkout-content">
+      <div class="account-header">
+        <div>
+          <h2 id="promoStatsTitle">Campaign performance</h2>
+          <p class="account-subtitle" id="promoStatsSubtitle"></p>
+        </div>
+        <button class="dialog-close" id="closePromoStats" type="button" aria-label="Close performance">×</button>
+      </div>
+      <div class="kpi-grid promo-kpis" id="promoStatsKpis"></div>
+      <p class="help-tip">Each visit counts once per campaign. “Orders” are completed orders placed within 7 days of clicking the campaign, in the same browser; cancelled orders are left out. “Promo code orders” are those orders that used the campaign's code. Clicks alone are never counted as sales.</p>
+      <div class="table-wrap" id="promoStatsDaily"></div>
     </div>
   </dialog>
 

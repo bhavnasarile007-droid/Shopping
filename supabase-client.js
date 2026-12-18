@@ -5,7 +5,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./supabase-config.js";
 // public.admins and is_admin()). No admin emails are kept in browser code.
 
 export const DEFAULT_SETTINGS = {
-  announcementText: "A little sparkle for you — free delivery on your first jewellery order",
+  announcementText: "A little sparkle for you — free delivery on every order",
   codEnabled: true,
   freeDeliveryNote: "Free delivery",
   lowStockThreshold: 5,
@@ -155,7 +155,7 @@ export function unwrap(result) {
   return result.data;
 }
 
-const PROVIDER_IDS = { email: "password", google: "google.com" };
+const PROVIDER_IDS = { email: "password", google: "google.com", github: "github.com" };
 
 /** Shapes a Supabase user like the user object the rest of the app expects. */
 function toAppUser(user) {
@@ -289,10 +289,200 @@ export async function signInWithGoogle() {
   if (error) throw error;
 }
 
-export async function logOutUser() {
-  const { error } = await supabase.auth.signOut();
+/** Sends the visitor to GitHub, then back to the current page signed in. */
+export async function signInWithGithub() {
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: "github",
+    options: { redirectTo: window.location.href.split("#")[0], scopes: "read:user user:email" }
+  });
   if (error) throw error;
 }
+
+/** Signs out this browser only. The default ("global") would also end the user's sessions in other tabs and devices. */
+export async function logOutUser() {
+  const { error } = await supabase.auth.signOut({ scope: "local" });
+  if (error) throw error;
+}
+
+/**
+ * Calls the "order-notify" Edge Function (order emails and pushes) for one order.
+ * A guest can pass this browser's OneSignal subscription ID to get the order's status pushes.
+ * A 401 means the login session behind the current token has ended on the server (for example, signed out
+ * elsewhere). Then the session is refreshed and the call retried once; if the session cannot be refreshed,
+ * this browser is signed out so the page shows it. Returns { data, error, sessionEnded }.
+ */
+export async function notifyOrder(orderId, guestKey = "", pushSubscriptionId = "") {
+  const body = guestKey ? { orderId, guestKey, ...(pushSubscriptionId ? { pushSubscriptionId } : {}) } : { orderId };
+  const call = () => supabase.functions.invoke("order-notify", { body });
+  let { data, error } = await call();
+  if (guestKey) return { data, error, sessionEnded: false };
+  if (error?.context?.status !== 401) return { data, error, sessionEnded: false };
+
+  const { error: refreshError } = await supabase.auth.refreshSession();
+  if (refreshError) {
+    await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+    return { data: null, error, sessionEnded: true };
+  }
+  ({ data, error } = await call());
+  return { data, error, sessionEnded: false };
+}
+
+// ---------- Web push (OneSignal) ----------
+// The OneSignal SDK is loaded by the page's <head> snippet. These helpers wait for it, but give up after a
+// few seconds (pages without the snippet, blockers, unsupported browsers), so nothing ever hangs on push.
+
+/** Runs `fn(OneSignal)` once the SDK is ready; resolves to its result, or `fallback` if the SDK never loads. */
+function withOneSignal(fn, fallback = null, waitMs = 4000) {
+  return new Promise(resolve => {
+    const timer = setTimeout(() => resolve(fallback), waitMs);
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    window.OneSignalDeferred.push(async OneSignal => {
+      try {
+        resolve(await fn(OneSignal));
+      } catch (error) {
+        console.warn("OneSignal:", error);
+        resolve(fallback);
+      } finally {
+        clearTimeout(timer);
+      }
+    });
+  });
+}
+
+const SUBSCRIPTION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** This browser's OneSignal subscription ID if it gets pushes, otherwise "". */
+export function getPushSubscriptionId() {
+  return withOneSignal(OneSignal => {
+    const sub = OneSignal.User.PushSubscription;
+    return sub.optedIn && SUBSCRIPTION_ID.test(sub.id || "") ? sub.id : "";
+  }, "");
+}
+
+/** Calls `callback(subscriptionId)` when this browser starts getting pushes (or gets a new ID). */
+export function onPushSubscribed(callback) {
+  withOneSignal(OneSignal => {
+    OneSignal.User.PushSubscription.addEventListener("change", event => {
+      const { id, optedIn } = event.current || {};
+      if (optedIn && SUBSCRIPTION_ID.test(id || "")) callback(id);
+    });
+  }, null, 30000);
+}
+
+/** Shows OneSignal's "get notifications" prompt if this browser supports push and hasn't allowed it yet. */
+export function offerPushNotifications() {
+  return withOneSignal(async OneSignal => {
+    if (!OneSignal.Notifications.isPushSupported() || OneSignal.Notifications.permission) return;
+    await OneSignal.Slidedown.promptPush();
+  });
+}
+
+/**
+ * Links this browser's push subscription to the signed-in customer, for their order status pushes.
+ * Returns the linked subscription ID, or "" if there was nothing to link.
+ */
+export async function linkPushToAccount(subscriptionId = "") {
+  const id = subscriptionId || await getPushSubscriptionId();
+  if (!id) return "";
+  const { error } = await supabase.rpc("claim_push_subscription", { p_subscription_id: id });
+  if (error) {
+    console.warn("Couldn't link push notifications to the account:", error.message);
+    return "";
+  }
+  return id;
+}
+
+/** Unlinks a subscription that linkPushToAccount() linked. Call before signing out. */
+export async function unlinkPushFromAccount(subscriptionId) {
+  if (!subscriptionId) return;
+  const { error } = await supabase.rpc("release_push_subscription", { p_subscription_id: subscriptionId });
+  if (error) console.warn("Couldn't unlink push notifications:", error.message);
+}
+
+// ---------- Input sanitizing and password rules ----------
+
+// Control characters, zero-width / bidi characters and other invisible code points.
+const INVISIBLE_CHARS = /[\u0000-\u001F\u007F-\u009F­​-‏‪-‮⁠-⁤﻿]/g;
+
+/** Trims, lower-cases and strips invisible characters from an email. Returns "" if it is not a valid address. */
+export function sanitizeEmail(value) {
+  const email = String(value ?? "").normalize("NFKC").replace(INVISIBLE_CHARS, "").trim().toLowerCase();
+  if (email.length > 254) return "";
+  // local@domain.tld — no spaces, quotes, angle brackets or commas; domain labels may not start/end with "-".
+  const valid = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(email);
+  if (!valid || email.startsWith(".") || email.includes("..") || email.split("@")[0].endsWith(".")) return "";
+  return email;
+}
+
+/** Strips markup characters and invisible characters from a display name, collapses spaces, max 80 chars. */
+export function sanitizeName(value) {
+  return String(value ?? "")
+    .normalize("NFKC")
+    .replace(INVISIBLE_CHARS, "")
+    .replace(/[<>"'`\\{}]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+}
+
+/** Promo codes: 4–32 of A–Z, 0–9 and single dashes, starting and ending with a letter or number. */
+export const PROMO_CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{2,30}[A-Z0-9]$/;
+
+/**
+ * Upper-cases a typed promo code and removes spaces and invisible characters, as the database does.
+ * Returns "" if what is left can't be a promo code, so nothing else is ever sent.
+ */
+export function sanitizePromoCode(value) {
+  const code = String(value ?? "")
+    .slice(0, 64)
+    .normalize("NFKC")
+    .replace(INVISIBLE_CHARS, "")
+    .replace(/\s+/g, "")
+    .toUpperCase();
+  return PROMO_CODE_PATTERN.test(code) && !code.includes("--") ? code : "";
+}
+
+/** Collapses spaces and strips invisible characters from free text typed by an admin, max `max` chars. */
+export function sanitizeText(value, max) {
+  return String(value ?? "")
+    .normalize("NFKC")
+    .replace(/\s+/g, " ")
+    .replace(INVISIBLE_CHARS, "")
+    .trim()
+    .slice(0, max);
+}
+
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 72; // Supabase (bcrypt) ignores anything past 72 bytes.
+
+/**
+ * The rules a new password must meet. Each rule's `test(password, email)` returns true when met.
+ * Passwords are never altered: anything not allowed is rejected so the user knows what they typed.
+ */
+export const PASSWORD_RULES = [
+  { id: "length", label: `${PASSWORD_MIN_LENGTH}–${PASSWORD_MAX_LENGTH} characters`,
+    test: p => p.length >= PASSWORD_MIN_LENGTH && new TextEncoder().encode(p).length <= PASSWORD_MAX_LENGTH },
+  { id: "lower", label: "A lowercase letter (a–z)", test: p => /[a-z]/.test(p) },
+  { id: "upper", label: "An uppercase letter (A–Z)", test: p => /[A-Z]/.test(p) },
+  { id: "number", label: "A number (0–9)", test: p => /[0-9]/.test(p) },
+  { id: "symbol", label: "A symbol (e.g. ! @ # $ %)", test: p => /[^A-Za-z0-9\s]/.test(p) },
+  { id: "clean", label: "No spaces or hidden characters",
+    test: p => p.length > 0 && !/\s/.test(p) && !new RegExp(INVISIBLE_CHARS.source).test(p) },
+  { id: "personal", label: "Doesn't contain your email name",
+    test: (p, email) => {
+      const local = String(email || "").split("@")[0].toLowerCase();
+      return p.length > 0 && (local.length < 3 || !p.toLowerCase().includes(local));
+    } }
+];
+
+/** Returns `{ ok, results: [{ id, label, met }] }` for a candidate new password. */
+export function checkPasswordPolicy(password, email = "") {
+  const p = String(password ?? "");
+  const results = PASSWORD_RULES.map(rule => ({ id: rule.id, label: rule.label, met: rule.test(p, email) }));
+  return { ok: results.every(r => r.met), results };
+}
+
+export const TERMS_VERSION = "2026-12-16";
 
 export async function signInWithEmail(email, password) {
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
@@ -304,12 +494,22 @@ export async function signInWithEmail(email, password) {
  * Creates an email + password account and sends the confirmation email.
  * Returns `{ user, needsConfirmation }`; until the link is clicked there is no session.
  */
-export async function createEmailAccount(name, email, password) {
+export async function createEmailAccount(name, email, password, { termsAccepted = false } = {}) {
+  const cleanEmail = sanitizeEmail(email);
+  if (!cleanEmail) throw Object.assign(new Error("Invalid email"), { code: "email_address_invalid" });
+  if (!termsAccepted) throw Object.assign(new Error("Terms not accepted"), { code: "terms_not_accepted" });
+  if (!checkPasswordPolicy(password, cleanEmail).ok) {
+    throw Object.assign(new Error("Weak password"), { code: "weak_password" });
+  }
   const { data, error } = await supabase.auth.signUp({
-    email,
+    email: cleanEmail,
     password,
     options: {
-      data: { full_name: (name || "").trim().slice(0, 80) },
+      data: {
+        full_name: sanitizeName(name),
+        terms_version: TERMS_VERSION,
+        terms_accepted_at: new Date().toISOString()
+      },
       emailRedirectTo: siteUrl()
     }
   });
@@ -359,7 +559,8 @@ export function friendlyAuthError(error) {
   const messages = {
     email_address_invalid: "That email address doesn't look right.",
     validation_failed: "Please check your email and password.",
-    weak_password: "Choose a password with at least 6 characters.",
+    weak_password: `Choose a stronger password: ${PASSWORD_MIN_LENGTH}+ characters with upper and lowercase letters, a number and a symbol.`,
+    terms_not_accepted: "Please read and agree to the Terms & Conditions to create an account.",
     user_already_exists: "An account with this email already exists. Try signing in, or use \"Forgot password?\".",
     email_exists: "An account with this email already exists. Try signing in, or use \"Forgot password?\".",
     invalid_credentials: "Email or password is incorrect.",
@@ -380,9 +581,19 @@ export function friendlyAuthError(error) {
 const MAX_UPLOAD_EDGE = 1600;
 
 const PRODUCT_IMAGE_BUCKET = "product-images";
+const PROMOTION_IMAGE_BUCKET = "promotion-images";
 
 /** Shrinks a photo in the browser (max 1600px, JPEG) and uploads it to Supabase Storage. Admin only. */
-export async function uploadProductImage(file) {
+export function uploadProductImage(file) {
+  return uploadImage(file, PRODUCT_IMAGE_BUCKET, "products");
+}
+
+/** The same for promotional campaign images (bucket "promotion-images"). Admin only. */
+export function uploadPromotionImage(file) {
+  return uploadImage(file, PROMOTION_IMAGE_BUCKET, "promotions");
+}
+
+async function uploadImage(file, bucket, folder) {
   if (!(await getAccessToken())) throw new Error("Sign in again to upload photos.");
   if (!file || !/^image\/(jpeg|png|webp|gif|heic|heif)$/i.test(file.type)) {
     throw new Error(`"${file?.name || "File"}" is not a photo. Use JPG, PNG or WebP.`);
@@ -404,8 +615,8 @@ export async function uploadProductImage(file) {
 
   if (blob.size > 5 * 1024 * 1024) throw new Error("Photos must be smaller than 5 MB.");
 
-  const path = `products/${crypto.randomUUID()}.jpg`;
-  const { error } = await supabase.storage.from(PRODUCT_IMAGE_BUCKET).upload(path, blob, {
+  const path = `${folder}/${crypto.randomUUID()}.jpg`;
+  const { error } = await supabase.storage.from(bucket).upload(path, blob, {
     contentType: "image/jpeg",
     cacheControl: "31536000",
     upsert: false
@@ -415,7 +626,7 @@ export async function uploadProductImage(file) {
       ? "Only store administrators can upload photos."
       : `Upload failed: ${error.message}`);
   }
-  return supabase.storage.from(PRODUCT_IMAGE_BUCKET).getPublicUrl(path).data.publicUrl;
+  return supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 }
 
 /**

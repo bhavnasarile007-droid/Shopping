@@ -1,20 +1,22 @@
 {
-  "name": "jwelforyou",
+  "name": "jwellforyou",
   "version": "1.0.0",
   "private": true,
   "engines": {
     "node": ">=20.6"
   },
   "scripts": {
+    "predev": "node scripts/build.mjs --seo-only",
     "dev": "npx --yes serve@14 -l 3000 .",
     "start": "npm run dev",
     "build": "node scripts/build.mjs",
     "lint": "npm run build",
     "test:db": "node supabase/tests/security.test.mjs",
     "deploy:functions": "npx --yes supabase functions deploy order-notify --project-ref zpcjudbztnspdtpsebfk",
-    "deploy:db": "npx --yes supabase db push"
+    "deploy:db": "npx --yes supabase db push --remote"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3"
+    "@electric-sql/pglite": "^0.6.3",
+    "supabase": "^3.6.0"
   }
 }
