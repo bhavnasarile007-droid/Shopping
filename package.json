@@ -11,7 +11,9 @@
     "start": "npm run dev",
     "build": "node scripts/build.mjs",
     "lint": "npm run build",
+    "test": "npm run test:db && npm run test:edge",
     "test:db": "node supabase/tests/security.test.mjs",
+    "test:edge": "node tests/edge-availability.test.mjs",
     "deploy:functions": "npx --yes supabase functions deploy order-notify --project-ref zpcjudbztnspdtpsebfk",
     "deploy:db": "npx --yes supabase db push --remote"
   },

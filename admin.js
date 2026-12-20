@@ -1,4 +1,6 @@
 import {
+  CATEGORY_SLUG,
+  DEFAULT_CATEGORIES,
   DEFAULT_PRODUCTS,
   DEFAULT_SETTINGS,
   OperationType,
@@ -13,6 +15,7 @@ import {
   sanitizePromoCode,
   sanitizeText,
   sendResetEmail,
+  setAdminPreviewCookie,
   signInWithGoogle,
   supabase,
   syncUserProfile,
@@ -21,8 +24,9 @@ import {
   uploadProductImage
 } from "./supabase-client.js";
 import { initPromotionsAdmin, loadPromotionsAdmin } from "./admin-promotions.js";
+import { initAvailabilityAdmin, loadAvailabilityAdmin } from "./admin-availability.js";
+import { initStoreColorsAdmin, loadStoreColorsAdmin } from "./admin-store-colors.js";
 
-const CATEGORIES = ["Necklaces", "Earrings", "Rings", "Bracelets", "Sets", "Anklets"];
 const PROVIDER_LABELS = { "google.com": "Google", "github.com": "GitHub", github: "GitHub", password: "Email & password" };
 const MAX_PRODUCT_PHOTOS = 8;
 
@@ -34,6 +38,8 @@ const state = {
   activeTab: "overview",
   orders: [],
   products: [],
+  categories: [],
+  editingCategorySlug: null,
   users: [],
   subscribers: [],
   reviews: [],
@@ -61,11 +67,13 @@ const TAB_TITLES = {
   overview: { crumb: "Admin / Overview", title: "Store Overview" },
   orders: { crumb: "Admin / Orders", title: "Orders Administration" },
   inventory: { crumb: "Admin / Inventory", title: "Inventory & Catalog" },
+  categories: { crumb: "Admin / Categories", title: "Product Categories" },
   reviews: { crumb: "Admin / Reviews", title: "Customer Reviews" },
   promotions: { crumb: "Admin / Marketing / Campaigns", title: "Promotional Campaigns" },
   campaigns: { crumb: "Admin / Marketing / Promo codes", title: "Promo Codes & Discounts" },
   users: { crumb: "Admin / Users & Roles", title: "Users & Role Access" },
-  settings: { crumb: "Admin / Newsletter & Settings", title: "Newsletter & Store Settings" }
+  settings: { crumb: "Admin / Newsletter & Settings", title: "Newsletter & Store Settings" },
+  availability: { crumb: "Admin / Settings / Website availability", title: "Website Availability" }
 };
 
 const adminGate = document.getElementById("adminGate");
@@ -73,7 +81,10 @@ const adminShell = document.getElementById("adminShell");
 const gateTitle = document.getElementById("gateTitle");
 const gateMessage = document.getElementById("gateMessage");
 const gateActions = document.getElementById("gateActions");
+const gateSpinner = document.getElementById("gateSpinner");
 const adminSidebar = document.getElementById("adminSidebar");
+const sidebarToggle = document.getElementById("sidebarToggle");
+const sidebarBackdrop = document.getElementById("sidebarBackdrop");
 const toast = document.getElementById("toast");
 
 const orderDetailDialog = document.getElementById("orderDetailDialog");
@@ -115,6 +126,14 @@ function friendlyError(error) {
   if (/offline|network|unavailable|failed to fetch/i.test(msg)) {
     return "You appear to be offline. Check your internet connection and try again.";
   }
+  if (/products_category_fkey/.test(msg)) {
+    return /RESTRICT|update or delete/i.test(msg)
+      ? "That category still has products. Move them to another category first."
+      : "That category no longer exists. Refresh the page and choose another one.";
+  }
+  if (/categories_name_key/.test(msg)) return "Another category already has that name.";
+  if (/categories_pkey/.test(msg)) return "Another category already uses that link name.";
+  if (/categories_image_check/.test(msg)) return "The picture must be an https:// link or an Unsplash photo ID.";
   if (msg && msg.length < 240 && !msg.startsWith("{")) return msg;
   return "Something went wrong. Please try again.";
 }
@@ -150,15 +169,18 @@ document.getElementById("confirmProceedBtn").addEventListener("click", () => clo
 
 let inputResolve = null;
 
-/** A friendly replacement for window.prompt. Supports number, text (max = max length) and select fields. */
+/** A friendly replacement for window.prompt. Supports number, text (max = max length) and select fields.
+ *  Select options are strings, or [value, label] pairs. */
 function askInput({ title, message = "", type = "number", value = "", min, max, options = [], okLabel = "Apply" }) {
   document.getElementById("inputDialogTitle").textContent = title;
   document.getElementById("inputDialogMessage").textContent = message;
   document.getElementById("inputDialogOk").textContent = okLabel;
   const field = document.getElementById("inputDialogField");
   if (type === "select") {
+    // Each option is a string, or a [value, label] pair.
     field.innerHTML = `<select class="admin-select full" id="inputDialogValue">${options
-      .map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join("")}</select>`;
+      .map(o => (Array.isArray(o) ? o : [o, o]))
+      .map(([v, label]) => `<option value="${escapeHtml(v)}">${escapeHtml(label)}</option>`).join("")}</select>`;
   } else if (type === "text") {
     field.innerHTML = `<input class="admin-input full" id="inputDialogValue" type="text" autocomplete="off"
       maxlength="${Number(max) || 200}">`;
@@ -199,6 +221,7 @@ confirmDialog.addEventListener("cancel", () => closeConfirmation(false));
 function setGate(title, message, buttons = []) {
   adminShell.hidden = true;
   adminGate.hidden = false;
+  gateSpinner.hidden = true;
   gateTitle.textContent = title;
   gateMessage.textContent = message;
   gateActions.innerHTML = "";
@@ -227,7 +250,19 @@ function switchTab(tabName) {
   const meta = TAB_TITLES[tabName] || TAB_TITLES.overview;
   document.getElementById("adminBreadcrumb").textContent = meta.crumb;
   document.getElementById("adminPageTitle").textContent = meta.title;
-  adminSidebar.classList.remove("open");
+  setSidebarOpen(false);
+  loadSection(tabName);
+}
+
+function setSidebarOpen(isOpen) {
+  const wasOpen = adminSidebar.classList.contains("open");
+  adminSidebar.classList.toggle("open", isOpen);
+  sidebarBackdrop.hidden = !isOpen;
+  sidebarBackdrop.classList.toggle("visible", isOpen);
+  sidebarToggle.setAttribute("aria-expanded", String(isOpen));
+  if (wasOpen && !isOpen) {
+    sidebarToggle.focus();
+  }
 }
 
 document.querySelectorAll(".admin-nav-btn[data-tab]").forEach(btn => {
@@ -250,13 +285,23 @@ initPromotionsAdmin({
   friendlyError,
   reportError,
   getProducts: () => state.products,
+  getCategories: () => categoryOptions(),
   onCountsChanged: activeCount => {
     document.getElementById("navPromotionsCount").textContent = String(activeCount);
   }
 });
 
-document.getElementById("sidebarToggle").addEventListener("click", () => {
-  adminSidebar.classList.toggle("open");
+initAvailabilityAdmin({ showToast, askConfirmation, friendlyError });
+initStoreColorsAdmin({ showToast, friendlyError });
+
+sidebarToggle.addEventListener("click", () => {
+  setSidebarOpen(!adminSidebar.classList.contains("open"));
+});
+sidebarBackdrop.addEventListener("click", () => setSidebarOpen(false));
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && adminSidebar.classList.contains("open")) {
+    setSidebarOpen(false);
+  }
 });
 
 document.getElementById("adminSignOutBtn").addEventListener("click", async () => {
@@ -264,74 +309,223 @@ document.getElementById("adminSignOutBtn").addEventListener("click", async () =>
   showToast("Signed out");
 });
 
-async function loadAllAdminData() {
-  if (!state.isAdmin) return;
+// ---------- Loading data, a section at a time ----------
+// Each kind of data is loaded on its own and in parallel with the others, and only once a section that shows it
+// is opened, so the open section appears as soon as its own data is in. Each part of the page is drawn as soon
+// as the data it needs has arrived (until then it keeps its loading circle). Once the open section is ready, the
+// rest is loaded in the background, so the sidebar counts fill in and other sections open straight away.
+// After a change, only the data that the change affects is loaded again (refreshData).
 
-  try {
-    state.orders = unwrap(await supabase.from("orders").select("*").order("createdAt", { ascending: false }).limit(150));
-  } catch (error) {
-    reportError(error, OperationType.LIST, "orders");
+const DATASETS = {
+  async settings() {
+    try {
+      const row = unwrap(await supabase.from("settings").select("*").eq("id", "store").maybeSingle());
+      state.settings = row ? { ...DEFAULT_SETTINGS, ...row } : { ...DEFAULT_SETTINGS };
+      loadStoreColorsAdmin(row);
+    } catch (error) {
+      reportError(error, OperationType.GET, "settings/store");
+    }
+  },
+
+  async orders() {
+    try {
+      state.orders = unwrap(await supabase.from("orders").select("*").order("createdAt", { ascending: false }).limit(150));
+    } catch (error) {
+      reportError(error, OperationType.LIST, "orders");
+    }
+    // The orders are shown straight away; their product photos follow when this arrives.
+    loadDataset("orderThumbs", true);
+  },
+
+  orderThumbs: () => loadOrderItemProducts(),
+
+  async products() {
+    try {
+      state.products = unwrap(await supabase.from("products").select("*").order("name").limit(500));
+    } catch (error) {
+      reportError(error, OperationType.LIST, "products");
+    }
+  },
+
+  async categories() {
+    try {
+      state.categories = unwrap(await supabase.from("categories").select("*").order("sortOrder").order("name"));
+    } catch (error) {
+      state.categories = [];
+      reportError(error, OperationType.LIST, "categories",
+        "Categories couldn't load. Make sure the Supabase migration 20261220000000_categories.sql has been run, then refresh.");
+    }
+  },
+
+  async users() {
+    const [profiles, owners] = await Promise.all([
+      supabase.from("profiles").select("*").order("email").limit(500),
+      supabase.rpc("admin_owner_uids")
+    ]);
+    try {
+      state.users = unwrap(profiles).map(u => ({ id: u.uid, ...u }));
+    } catch (error) {
+      reportError(error, OperationType.LIST, "users");
+    }
+    try {
+      // Owner accounts come from Supabase, so their controls can be locked here.
+      state.ownerUids = new Set(unwrap(owners) || []);
+    } catch (error) {
+      state.ownerUids = new Set();
+      reportError(error, OperationType.LIST, "owners");
+    }
+  },
+
+  async subscribers() {
+    const [accounts, guests] = await Promise.all([
+      supabase.from("subscribers").select("*").order("createdAt", { ascending: false }).limit(500),
+      supabase.from("newsletter_signups").select("*").order("createdAt", { ascending: false }).limit(500)
+    ]);
+    let list = state.subscribers.filter(s => !s.guest);
+    try {
+      list = unwrap(accounts);
+    } catch (error) {
+      reportError(error, OperationType.LIST, "subscribers");
+    }
+    try {
+      // Visitors who joined the newsletter without an account.
+      const known = new Set(list.map(s => s.email.toLowerCase()));
+      list = list.concat(
+        unwrap(guests)
+          .filter(g => !known.has(g.email))
+          .map(g => ({ id: `guest:${g.email}`, email: g.email, status: "guest", createdAt: g.createdAt, guest: true }))
+      );
+    } catch (error) {
+      reportError(error, OperationType.LIST, "newsletter_signups");
+    }
+    state.subscribers = list;
+  },
+
+  async reviews() {
+    try {
+      state.reviews = unwrap(await supabase.from("reviews").select("*").order("createdAt", { ascending: false }).limit(300));
+    } catch (error) {
+      state.reviews = [];
+      reportError(error, OperationType.LIST, "reviews",
+        "Reviews couldn't load. Make sure the Supabase migration has been run, then refresh.");
+    }
+  },
+
+  campaigns: () => loadCampaigns({ render: false }),
+  promotions: () => loadPromotionsAdmin(),
+  availability: () => loadAvailabilityAdmin()
+};
+
+/** The data each section needs. Settings (one small row: the low-stock threshold, shop colours) goes with all. */
+const TAB_DATA = {
+  overview: ["settings", "orders", "products", "reviews", "users", "subscribers"],
+  orders: ["settings", "orders", "products"],
+  inventory: ["settings", "products", "categories"],
+  categories: ["settings", "categories", "products"],
+  reviews: ["settings", "reviews"],
+  promotions: ["settings", "promotions", "products", "categories"],
+  campaigns: ["settings", "campaigns"],
+  users: ["settings", "users", "orders"],
+  settings: ["settings", "subscribers"],
+  availability: ["settings", "availability"]
+};
+
+/** The parts of the page and the data they show; each is drawn again when that data (re)loads. */
+const SECTIONS = [
+  [renderNavCounts, ["orders", "products", "categories", "reviews", "campaigns", "users", "subscribers"]],
+  [renderOverview, ["orders", "orderThumbs", "products", "settings", "users", "subscribers"]],
+  [renderAttentionStrip, ["orders", "products", "reviews", "settings"]],
+  [renderOrdersTable, ["orders", "orderThumbs", "products"]],
+  [renderInventoryTable, ["products", "settings", "categories"]],
+  [renderCategoriesTable, ["categories", "products"]],
+  [renderReviewsTable, ["reviews"]],
+  [renderUsersTable, ["users", "orders"]],
+  [renderStoreSettings, ["settings"]],
+  [renderSubscribersTable, ["subscribers"]],
+  [renderCampaignsTable, ["campaigns"]],
+  [renderOpenUserDetail, ["users", "orders", "reviews", "subscribers"]]
+];
+
+const dataLoaded = new Set();
+const dataInFlight = new Map();
+let dataLoadedFor = null; // the administrator the loaded data was fetched for
+
+/** True once all the named data has loaded (render functions keep their loading circle until then). */
+const ready = (...names) => names.every(name => dataLoaded.has(name));
+
+function loadDataset(name, force = false) {
+  if (!state.isAdmin) return Promise.resolve();
+  const running = dataInFlight.get(name);
+  if (running && !force) return running;
+  if (!force && dataLoaded.has(name)) return Promise.resolve();
+  // A forced reload waits for one already running, so the newest data is the one kept.
+  const run = (running || Promise.resolve())
+    .then(() => DATASETS[name]())
+    .catch(error => reportError(error, OperationType.LIST, name))
+    .then(() => {
+      dataLoaded.add(name);
+      for (const [render, deps] of SECTIONS) if (deps.includes(name)) render();
+    })
+    .finally(() => {
+      if (dataInFlight.get(name) === run) dataInFlight.delete(name);
+    });
+  dataInFlight.set(name, run);
+  return run;
+}
+
+/** Loads whichever of this data isn't loaded yet. */
+function ensureData(names) {
+  return Promise.all(names.map(name => loadDataset(name)));
+}
+
+/** Loads this data again, e.g. after a change to it. */
+function refreshData(names) {
+  return Promise.all(names.map(name => loadDataset(name, true)));
+}
+
+function loadSection(tabName) {
+  return ensureData(TAB_DATA[tabName] || TAB_DATA.overview);
+}
+
+/** Everything not loaded yet, when the browser has a moment: fills the sidebar counts, makes tabs open instantly. */
+function prefetchOtherSections() {
+  const later = window.requestIdleCallback || (fn => setTimeout(fn, 300));
+  later(() => ensureData(Object.keys(DATASETS)));
+}
+
+/** Which products each loaded order contains, so order lists can show thumbnails. */
+async function loadOrderItemProducts() {
+  const byOrder = new Map();
+  const ids = state.orders.map(o => o.id);
+  if (ids.length) {
+    try {
+      const rows = unwrap(await supabase.from("order_items").select("orderId,productId").in("orderId", ids).limit(2000));
+      for (const row of rows) {
+        if (!byOrder.has(row.orderId)) byOrder.set(row.orderId, []);
+        const list = byOrder.get(row.orderId);
+        if (!list.includes(row.productId)) list.push(row.productId);
+      }
+    } catch (error) {
+      logDbError(error, OperationType.LIST, "order_items");
+      return; // keep the photos already shown
+    }
   }
+  state.orderProductIds = byOrder;
+}
 
-  try {
-    state.products = unwrap(await supabase.from("products").select("*").order("name").limit(500));
-  } catch (error) {
-    reportError(error, OperationType.LIST, "products");
-  }
-
-  try {
-    state.users = unwrap(await supabase.from("profiles").select("*").order("email").limit(500))
-      .map(u => ({ id: u.uid, ...u }));
-  } catch (error) {
-    reportError(error, OperationType.LIST, "users");
-  }
-
-  try {
-    // Owner accounts come from Supabase, so their controls can be locked here.
-    state.ownerUids = new Set(unwrap(await supabase.rpc("admin_owner_uids")) || []);
-  } catch (error) {
-    state.ownerUids = new Set();
-    reportError(error, OperationType.LIST, "owners");
-  }
-
-  try {
-    state.subscribers = unwrap(await supabase.from("subscribers").select("*").order("createdAt", { ascending: false }).limit(500));
-  } catch (error) {
-    reportError(error, OperationType.LIST, "subscribers");
-  }
-
-  try {
-    // Visitors who joined the newsletter without an account.
-    const known = new Set(state.subscribers.map(s => s.email.toLowerCase()));
-    const guests = unwrap(await supabase.from("newsletter_signups").select("*").order("createdAt", { ascending: false }).limit(500));
-    state.subscribers = state.subscribers.concat(
-      guests
-        .filter(g => !known.has(g.email))
-        .map(g => ({ id: `guest:${g.email}`, email: g.email, status: "guest", createdAt: g.createdAt, guest: true }))
-    );
-  } catch (error) {
-    reportError(error, OperationType.LIST, "newsletter_signups");
-  }
-
-  try {
-    state.reviews = unwrap(await supabase.from("reviews").select("*").order("createdAt", { ascending: false }).limit(300));
-  } catch (error) {
-    state.reviews = [];
-    reportError(error, OperationType.LIST, "reviews",
-      "Reviews couldn't load. Make sure the Supabase migration has been run, then refresh.");
-  }
-
-  await loadCampaigns({ render: false });
-  await loadPromotionsAdmin();
-
-  try {
-    const row = unwrap(await supabase.from("settings").select("*").eq("id", "store").maybeSingle());
-    state.settings = row ? { ...DEFAULT_SETTINGS, ...row } : { ...DEFAULT_SETTINGS };
-  } catch (error) {
-    reportError(error, OperationType.GET, "settings/store");
-  }
-
-  renderAll();
+/** Up to 3 small product photos for an order row, plus "+N" for the rest. */
+function orderThumbs(order) {
+  const productIds = state.orderProductIds?.get(order.id) || [];
+  if (!productIds.length) return `<div class="order-thumbs"><div class="product-thumb" aria-hidden="true"></div></div>`;
+  const shown = productIds.slice(0, 3).map(pid => {
+    const product = state.products.find(p => p.id === pid);
+    const url = product ? resolveProductImageUrl(product.image) : "";
+    return url
+      ? `<img class="product-thumb" src="${escapeHtml(url)}" alt="${escapeHtml(product.name)}" title="${escapeHtml(product.name)}" loading="lazy" referrerpolicy="no-referrer">`
+      : `<div class="product-thumb" aria-hidden="true"></div>`;
+  }).join("");
+  const more = productIds.length > 3 ? `<span class="order-thumbs-more">+${productIds.length - 3}</span>` : "";
+  return `<div class="order-thumbs">${shown}${more}</div>`;
 }
 
 /** Campaigns and their code / use counts. Renders the campaigns tab unless told not to. */
@@ -346,6 +540,7 @@ async function loadCampaigns({ render = true } = {}) {
     reportError(error, OperationType.LIST, "campaigns",
       "Campaigns couldn't load. Make sure the promo campaigns migration has been run, then refresh.");
   }
+  dataLoaded.add("campaigns");
   if (render) {
     renderNavCounts();
     renderCampaignsTable();
@@ -353,12 +548,16 @@ async function loadCampaigns({ render = true } = {}) {
 }
 
 function renderNavCounts() {
-  document.getElementById("navCampaignsCount").textContent =
-    String(state.campaigns.filter(c => campaignDisplayStatus(c).key === "active").length);
-  document.getElementById("navOrdersCount").textContent = String(state.orders.length);
-  document.getElementById("navProductsCount").textContent = String(state.products.length);
-  document.getElementById("navUsersCount").textContent = String(state.users.length);
-  document.getElementById("navSubsCount").textContent = String(state.subscribers.length);
+  const setCount = (id, dataset, count) => {
+    if (ready(dataset)) document.getElementById(id).textContent = String(count());
+  };
+  setCount("navCampaignsCount", "campaigns", () => state.campaigns.filter(c => campaignDisplayStatus(c).key === "active").length);
+  setCount("navOrdersCount", "orders", () => state.orders.length);
+  setCount("navProductsCount", "products", () => state.products.length);
+  setCount("navCategoriesCount", "categories", () => state.categories.length);
+  setCount("navUsersCount", "users", () => state.users.length);
+  setCount("navSubsCount", "subscribers", () => state.subscribers.length);
+  if (!ready("reviews")) return;
   const pendingReviews = state.reviews.filter(r => r.status === "pending").length;
   const reviewsBadge = document.getElementById("navReviewsCount");
   reviewsBadge.textContent = String(pendingReviews);
@@ -366,6 +565,7 @@ function renderNavCounts() {
 }
 
 function renderAttentionStrip() {
+  if (!ready("orders", "products", "reviews", "settings")) return;
   const threshold = Number(state.settings.lowStockThreshold ?? 5);
   const items = [];
   const newOrders = state.orders.filter(o => o.status === "placed").length;
@@ -391,18 +591,26 @@ function renderOverview() {
   const revenue = activeOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
   const lowStockItems = state.products.filter(p => Number(p.stock) <= threshold || !p.active);
 
-  document.getElementById("kpiRevenue").textContent = formatInr(revenue);
-  document.getElementById("kpiRevenueSub").textContent = `${activeOrders.length} active orders`;
-  document.getElementById("kpiActiveOrders").textContent = String(pendingOrders.length);
-  document.getElementById("kpiOrdersSub").textContent = `${state.orders.length} total orders`;
-  document.getElementById("kpiLowStock").textContent = String(lowStockItems.length);
-  document.getElementById("kpiStockSub").textContent = `${state.products.length} catalog products`;
-  document.getElementById("kpiUsers").textContent = String(state.users.length);
-  document.getElementById("kpiSubscribersSub").textContent = `${state.subscribers.length} newsletter subscribers`;
+  if (ready("orders")) {
+    document.getElementById("kpiRevenue").textContent = formatInr(revenue);
+    document.getElementById("kpiRevenueSub").textContent = `${activeOrders.length} active orders`;
+    document.getElementById("kpiActiveOrders").textContent = String(pendingOrders.length);
+    document.getElementById("kpiOrdersSub").textContent = `${state.orders.length} total orders`;
+  }
+  if (ready("products", "settings")) {
+    document.getElementById("kpiLowStock").textContent = String(lowStockItems.length);
+    document.getElementById("kpiStockSub").textContent = `${state.products.length} catalog products`;
+  }
+  if (ready("users")) document.getElementById("kpiUsers").textContent = String(state.users.length);
+  if (ready("subscribers")) {
+    document.getElementById("kpiSubscribersSub").textContent = `${state.subscribers.length} newsletter subscribers`;
+  }
 
   const recent = state.orders.slice(0, 6);
   const ordersWrap = document.getElementById("overviewOrdersWrap");
-  if (!recent.length) {
+  if (!ready("orders", "products")) {
+    // Still loading: the loading circle stays.
+  } else if (!recent.length) {
     ordersWrap.innerHTML = `<div class="admin-empty"><p>No customer orders yet. Orders placed on the storefront will appear here.</p></div>`;
   } else {
     ordersWrap.innerHTML = `
@@ -421,8 +629,13 @@ function renderOverview() {
           ${recent.map(order => `
             <tr>
               <td>
-                <div class="cell-main">${escapeHtml(order.orderNumber)}</div>
-                <div class="cell-sub">${escapeHtml(formatDateTime(order.createdAt))}</div>
+                <div class="product-cell">
+                  ${orderThumbs(order)}
+                  <div>
+                    <div class="cell-main">${escapeHtml(order.orderNumber)}</div>
+                    <div class="cell-sub">${escapeHtml(formatDateTime(order.createdAt))}</div>
+                  </div>
+                </div>
               </td>
               <td>
                 <div class="cell-main">${escapeHtml(order.customerName)}</div>
@@ -439,7 +652,9 @@ function renderOverview() {
   }
 
   const stockWrap = document.getElementById("overviewStockWrap");
-  if (!state.products.length) {
+  if (!ready("products", "settings")) {
+    // Still loading: the loading circle stays.
+  } else if (!state.products.length) {
     stockWrap.innerHTML = `
       <div class="admin-empty">
         <p>Your store catalog is currently empty.</p>
@@ -482,6 +697,7 @@ function paymentBadge(order) {
 }
 
 function renderOrdersTable() {
+  if (!ready("orders", "products")) return;
   const queryText = document.getElementById("orderSearchInput").value.trim().toLowerCase();
   const filtered = state.orders.filter(order => {
     const statusMatch = state.orderStatusFilter === "All" || order.status === state.orderStatusFilter;
@@ -530,8 +746,13 @@ function renderOrdersTable() {
               <div class="cell-sub">${escapeHtml(order.customerPhone)} · ${escapeHtml(order.customerCity)} (${escapeHtml(order.customerPincode)})</div>
             </td>
             <td>
-              <div class="cell-main">${escapeHtml(order.itemsSummary)}</div>
-              <div class="cell-sub">${escapeHtml(String(order.itemsCount))} units</div>
+              <div class="product-cell">
+                ${orderThumbs(order)}
+                <div>
+                  <div class="cell-main">${escapeHtml(order.itemsSummary)}</div>
+                  <div class="cell-sub">${escapeHtml(String(order.itemsCount))} units</div>
+                </div>
+              </div>
             </td>
             <td>${paymentBadge(order)}</td>
             <td><span class="status-text status-${escapeHtml(order.status)}">${escapeHtml(order.status)}</span></td>
@@ -548,22 +769,65 @@ function renderOrdersTable() {
     </table>`;
 }
 
+// ---------- Category lists used across the console ----------
+
+/** Categories to choose from: the database list, or (if it couldn't load) the ones the products already use. */
+function categoryOptions() {
+  if (state.categories.length) return state.categories;
+  return [...new Set(state.products.map(p => p.category).filter(Boolean))]
+    .map(slug => DEFAULT_CATEGORIES.find(c => c.slug === slug) || { slug, name: slug, visible: true });
+}
+
+/** What customers see for a category key ("Jewellery sets" for Sets). */
+function categoryName(slug) {
+  return categoryOptions().find(c => c.slug === slug)?.name || String(slug || "");
+}
+
+/** Fills a category <select>, keeping its choice (or `keep`) when that category still exists. */
+function fillCategorySelect(select, { withAll = false, keep } = {}) {
+  const wanted = keep ?? select.value;
+  select.innerHTML = (withAll ? `<option value="All">All categories</option>` : "") + categoryOptions()
+    .map(c => `<option value="${escapeHtml(c.slug)}">${escapeHtml(c.name)}${c.visible === false ? " (hidden)" : ""}</option>`)
+    .join("");
+  if ([...select.options].some(o => o.value === wanted)) select.value = wanted;
+}
+
+const INVENTORY_SORTS = {
+  name: (a, b) => String(a.name).localeCompare(String(b.name)),
+  newest: (a, b) => toMillis(b.createdAt) - toMillis(a.createdAt),
+  "price-asc": (a, b) => Number(a.price) - Number(b.price),
+  "price-desc": (a, b) => Number(b.price) - Number(a.price),
+  "stock-asc": (a, b) => Number(a.stock) - Number(b.stock),
+  category: (a, b) => {
+    const order = slug => {
+      const i = categoryOptions().findIndex(c => c.slug === slug);
+      return i < 0 ? Infinity : i;
+    };
+    return order(a.category) - order(b.category) || String(a.name).localeCompare(String(b.name));
+  }
+};
+
 function renderInventoryTable() {
+  if (!ready("products", "settings", "categories")) return;
+  const catSelect = document.getElementById("inventoryCategoryFilter");
+  fillCategorySelect(catSelect, { withAll: true });
   const queryText = document.getElementById("inventorySearchInput").value.trim().toLowerCase();
-  const catFilter = document.getElementById("inventoryCategoryFilter").value;
+  const catFilter = catSelect.value;
   const stockFilter = document.getElementById("inventoryStockFilter").value;
+  const sorter = INVENTORY_SORTS[document.getElementById("inventorySort").value] || INVENTORY_SORTS.name;
   const threshold = Number(state.settings.lowStockThreshold ?? 5);
 
   const filtered = state.products.filter(p => {
     const catOk = catFilter === "All" || p.category === catFilter;
-    const textOk = !queryText || [p.name, p.sku, p.id, p.category].some(v => String(v || "").toLowerCase().includes(queryText));
+    const textOk = !queryText || [p.name, p.sku, p.id, p.category, categoryName(p.category)]
+      .some(v => String(v || "").toLowerCase().includes(queryText));
     let stockOk = true;
     if (stockFilter === "in") stockOk = p.stock > threshold;
     else if (stockFilter === "low") stockOk = p.stock > 0 && p.stock <= threshold;
     else if (stockFilter === "out") stockOk = p.stock <= 0;
     else if (stockFilter === "hidden") stockOk = !p.active;
     return catOk && textOk && stockOk;
-  });
+  }).sort(sorter);
 
   const wrap = document.getElementById("inventoryTableWrap");
   if (!state.products.length) {
@@ -621,7 +885,7 @@ function renderInventoryTable() {
                   </div>
                 </div>
               </td>
-              <td>${escapeHtml(p.category)}</td>
+              <td>${escapeHtml(categoryName(p.category))}</td>
               <td class="num">
                 <div class="cell-main">${escapeHtml(formatInr(p.price))}</div>
                 <div class="cell-sub" style="text-decoration: line-through;">${escapeHtml(formatInr(p.oldPrice))}</div>
@@ -671,6 +935,7 @@ function statusLabel(status) {
 }
 
 function renderUsersTable() {
+  if (!ready("users", "orders")) return;
   const queryText = document.getElementById("userSearchInput").value.trim().toLowerCase();
   const roleFilter = document.getElementById("userRoleFilter").value;
   const statusFilter = document.getElementById("userStatusFilter").value;
@@ -738,6 +1003,7 @@ function starText(rating) {
 }
 
 function renderReviewsTable() {
+  if (!ready("reviews")) return;
   const queryText = document.getElementById("reviewSearchInput").value.trim().toLowerCase();
   const ratingFilter = document.getElementById("reviewRatingFilter").value;
   const filtered = state.reviews.filter(r => {
@@ -798,14 +1064,18 @@ function renderReviewsTable() {
     </table>`;
 }
 
-function renderSettingsAndSubscribers() {
+function renderStoreSettings() {
+  if (!ready("settings")) return;
   const form = document.getElementById("storeSettingsForm");
   form.elements.announcementText.value = state.settings.announcementText || DEFAULT_SETTINGS.announcementText;
   form.elements.freeDeliveryNote.value = state.settings.freeDeliveryNote || DEFAULT_SETTINGS.freeDeliveryNote;
   form.elements.lowStockThreshold.value = String(state.settings.lowStockThreshold ?? DEFAULT_SETTINGS.lowStockThreshold);
   form.elements.supportEmail.value = state.settings.supportEmail || DEFAULT_SETTINGS.supportEmail;
   form.elements.codEnabled.checked = Boolean(state.settings.codEnabled);
+}
 
+function renderSubscribersTable() {
+  if (!ready("subscribers")) return;
   const wrap = document.getElementById("subscribersTableWrap");
   if (!state.subscribers.length) {
     wrap.innerHTML = `<div class="admin-empty"><p>No newsletter subscribers recorded yet.</p></div>`;
@@ -860,6 +1130,7 @@ function campaignDisplayStatus(c) {
 }
 
 function renderCampaignsTable() {
+  if (!ready("campaigns")) return;
   const queryText = document.getElementById("campaignSearchInput").value.trim().toLowerCase();
   const filtered = state.campaigns.filter(c => {
     const shown = campaignDisplayStatus(c).key;
@@ -1123,7 +1394,7 @@ async function openCodesDialog(campaignId) {
     document.getElementById("newCodesBox").hidden = true;
     issueCodesForm.reset();
     updateIssueModeFields();
-    document.getElementById("codesTableWrap").innerHTML = `<div class="admin-empty"><p>Loading codes...</p></div>`;
+    document.getElementById("codesTableWrap").innerHTML = `<div class="loading-state" role="status">Loading codes…</div>`;
   }
   document.getElementById("issueCodesError").textContent = "";
   document.getElementById("codesDialogTitle").textContent = `Codes · ${c.name}`;
@@ -1327,29 +1598,24 @@ document.getElementById("campaignStatusFilters").addEventListener("click", event
   renderCampaignsTable();
 });
 
-function renderAll() {
-  renderNavCounts();
-  renderCampaignsTable();
-  renderAttentionStrip();
-  renderOverview();
-  renderOrdersTable();
-  renderInventoryTable();
-  renderReviewsTable();
-  renderUsersTable();
-  renderSettingsAndSubscribers();
-  if (userDetailDialog.open && state.selectedUserUid) renderUserDetail(state.selectedUserUid);
-}
-
 async function seedDefaultProducts() {
+  await ensureData(["products"]);
   const missing = DEFAULT_PRODUCTS.filter(def => !state.products.some(p => p.id === def.id));
   if (!missing.length) {
     showToast("All 8 default products already exist");
     return;
   }
   try {
+    // Their categories first, in case any of the starting six were deleted.
+    await ensureData(["categories"]);
+    const needed = new Set(missing.map(item => item.category));
+    const missingCategories = DEFAULT_CATEGORIES.filter(c => needed.has(c.slug) && !state.categories.some(x => x.slug === c.slug));
+    if (missingCategories.length) {
+      unwrap(await supabase.from("categories").upsert(missingCategories, { onConflict: "slug", ignoreDuplicates: true }));
+    }
     unwrap(await supabase.from("products").insert(missing.map(item => ({ ...item, images: [item.image] }))));
     showToast(`Seeded ${missing.length} default jewellery items`);
-    await loadAllAdminData();
+    await refreshData(missingCategories.length ? ["products", "categories"] : ["products"]);
   } catch (error) {
     reportError(error, OperationType.WRITE, "products");
   }
@@ -1382,7 +1648,7 @@ async function openOrderDetail(orderId) {
   document.getElementById("orderStockState").value = order.stockDeducted ? "Deducted from inventory" : "Not yet deducted";
   document.getElementById("orderNotesInput").value = order.notes || "";
   document.getElementById("deductStockBtn").disabled = Boolean(order.stockDeducted);
-  document.getElementById("orderDetailItems").innerHTML = `<div class="cart-empty">Loading line items...</div>`;
+  document.getElementById("orderDetailItems").innerHTML = `<div class="loading-state" role="status">Loading line items…</div>`;
   orderDetailDialog.showModal();
 
   try {
@@ -1391,15 +1657,22 @@ async function openOrderDetail(orderId) {
     if (!state.selectedOrderItems.length) {
       itemsEl.innerHTML = `<div class="cart-empty">${escapeHtml(order.itemsSummary)}</div>`;
     } else {
-      itemsEl.innerHTML = state.selectedOrderItems.map(item => `
-        <div class="cart-line">
-          <div>
+      itemsEl.innerHTML = state.selectedOrderItems.map(item => {
+        const product = state.products.find(p => p.id === item.productId);
+        const imgUrl = product ? resolveProductImageUrl(product.image) : "";
+        return `
+        <div class="cart-line order-item-line">
+          ${imgUrl
+            ? `<img class="product-thumb" src="${escapeHtml(imgUrl)}" alt="${escapeHtml(item.name)}" loading="lazy" referrerpolicy="no-referrer">`
+            : `<div class="product-thumb" aria-hidden="true"></div>`}
+          <div class="order-item-info">
             <div class="cart-line-name">${escapeHtml(item.name)}</div>
             <div class="cart-line-price">${escapeHtml(formatInr(item.unitPrice))} × ${escapeHtml(String(item.quantity))}</div>
           </div>
           <strong class="num">${escapeHtml(formatInr(item.unitPrice * item.quantity))}</strong>
         </div>
-      `).join("");
+      `;
+      }).join("");
     }
   } catch (error) {
     reportError(error, OperationType.LIST, `orders/${orderId}/items`);
@@ -1448,11 +1721,11 @@ document.getElementById("orderUpdateForm").addEventListener("submit", async even
     orderDetailDialog.close();
     const emailNote = await emailCustomerAboutOrder(orderId);
     showToast(`Order ${orderNumber} updated to ${nextStatus}${emailNote}`);
-    await loadAllAdminData();
+    await refreshData(["orders", "products"]);
   } catch (error) {
     reportError(error, OperationType.UPDATE, `orders/${orderId}`);
     // The stock step may have gone through before the status change failed: show what was saved.
-    if (needsStock) await loadAllAdminData();
+    if (needsStock) await refreshData(["orders", "products"]);
   }
 });
 
@@ -1474,7 +1747,7 @@ document.getElementById("deductStockBtn").addEventListener("click", async () => 
     orderDetailDialog.close();
     const emailNote = await emailCustomerAboutOrder(order.id);
     showToast(`Inventory updated for ${order.orderNumber}${emailNote}`);
-    await loadAllAdminData();
+    await refreshData(["orders", "products"]);
   } catch (error) {
     reportError(error, OperationType.WRITE, `orders/${order.id}`);
   }
@@ -1495,7 +1768,7 @@ document.getElementById("deleteOrderBtn").addEventListener("click", async () => 
     unwrap(await supabase.from("orders").delete().eq("id", order.id));
     orderDetailDialog.close();
     showToast(`Deleted order ${order.orderNumber}`);
-    await loadAllAdminData();
+    await refreshData(["orders", "products"]);
   } catch (error) {
     reportError(error, OperationType.DELETE, `orders/${order.id}`);
   }
@@ -1572,12 +1845,16 @@ function openProductEditor(product = null, { duplicate = false } = {}) {
     : duplicate ? `Copy of ${product.name}` : "Add New Jewellery Product";
   const idInput = document.getElementById("prodId");
   idInput.readOnly = isEdit;
+  // New products start in the category the inventory list is showing, if one is chosen.
+  const listCategory = document.getElementById("inventoryCategoryFilter").value;
+  fillCategorySelect(document.getElementById("prodCategory"), {
+    keep: product?.category ?? (listCategory !== "All" ? listCategory : undefined)
+  });
 
   if (product) {
     const name = duplicate ? `${product.name} (copy)`.slice(0, 80) : product.name;
     document.getElementById("prodName").value = name;
     idInput.value = duplicate ? slugifyId(name) : product.id;
-    document.getElementById("prodCategory").value = product.category;
     document.getElementById("prodSku").value = duplicate ? `${product.sku}-B`.slice(0, 40) : product.sku;
     document.getElementById("prodPrice").value = String(product.price);
     document.getElementById("prodOldPrice").value = String(product.oldPrice);
@@ -1700,6 +1977,10 @@ document.getElementById("productForm").addEventListener("submit", async event =>
     errEl.textContent = "Product ID can only contain letters, numbers, hyphens, and underscores.";
     return;
   }
+  if (!category) {
+    errEl.textContent = "Add a category first (Categories, in the menu on the left), then choose it here.";
+    return;
+  }
   if (!state.editingProductId && state.products.some(p => p.id === id)) {
     errEl.textContent = `A product with the ID "${id}" already exists. Change the name or the Product ID.`;
     return;
@@ -1723,10 +2004,344 @@ document.getElementById("productForm").addEventListener("submit", async event =>
       showToast(`Added ${name} to catalog`);
     }
     productDialog.close();
-    await loadAllAdminData();
+    await refreshData(["products"]);
   } catch (error) {
     errEl.textContent = friendlyError(error);
     reportError(error, state.editingProductId ? OperationType.UPDATE : OperationType.CREATE, `products/${id}`, friendlyError(error));
+  }
+});
+
+// ---------- Categories tab ----------
+
+const categoryDialog = document.getElementById("categoryDialog");
+const categoryForm = document.getElementById("categoryForm");
+let categorySlugEdited = false; // the admin typed their own link name, so the name no longer fills it in
+let categoryUploading = false;
+let categoryForProduct = false; // opened from the product editor: the new category is chosen there once saved
+
+function categoryProductCounts() {
+  const counts = new Map();
+  for (const p of state.products) {
+    const c = counts.get(p.category) || { total: 0, hidden: 0 };
+    c.total += 1;
+    if (!p.active) c.hidden += 1;
+    counts.set(p.category, c);
+  }
+  return counts;
+}
+
+const initialOf = name => escapeHtml(String(name || "?").trim().charAt(0).toUpperCase() || "?");
+
+function renderCategoriesTable() {
+  if (!ready("categories", "products")) return;
+  const wrap = document.getElementById("categoriesTableWrap");
+  const list = state.categories;
+  if (!list.length) {
+    wrap.innerHTML = `
+      <div class="admin-empty">
+        <p>No categories yet. Add one, then sort products into it from the product editor.</p>
+        <button class="primary-btn" type="button" data-new-category>Add category</button>
+      </div>`;
+    return;
+  }
+  const counts = categoryProductCounts();
+  wrap.innerHTML = `
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>Order</th>
+          <th>Category</th>
+          <th class="num">Products</th>
+          <th>In shop menu?</th>
+          <th class="num">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${list.map((c, i) => {
+          const slug = escapeHtml(c.slug);
+          const name = escapeHtml(c.name);
+          const ownPicture = resolveProductImageUrl(c.image);
+          const picture = ownPicture || resolveProductImageUrl(state.products.find(p => p.category === c.slug)?.image);
+          const n = counts.get(c.slug) || { total: 0, hidden: 0 };
+          return `
+            <tr>
+              <td>
+                <div class="order-arrows">
+                  <button class="btn-xs" type="button" data-category-move="-1" data-category="${slug}" aria-label="Move ${name} up" ${i === 0 ? "disabled" : ""}>↑</button>
+                  <button class="btn-xs" type="button" data-category-move="1" data-category="${slug}" aria-label="Move ${name} down" ${i === list.length - 1 ? "disabled" : ""}>↓</button>
+                </div>
+              </td>
+              <td>
+                <div class="product-cell">
+                  ${picture
+                    ? `<img class="product-thumb" src="${escapeHtml(picture)}" alt="" referrerpolicy="no-referrer">`
+                    : `<div class="product-thumb category-thumb-blank" aria-hidden="true">${initialOf(c.name)}</div>`}
+                  <div>
+                    <div class="cell-main">${name}</div>
+                    <div class="cell-sub">/?category=${slug}${ownPicture || !picture ? "" : " · picture from a product"}</div>
+                    ${c.description ? `<div class="cell-sub">${escapeHtml(c.description)}</div>` : ""}
+                  </div>
+                </div>
+              </td>
+              <td class="num">
+                <div class="cell-main">${n.total}</div>
+                ${n.hidden ? `<div class="cell-sub">${n.hidden} hidden</div>` : ""}
+              </td>
+              <td>
+                <button class="toggle-pill ${c.visible ? "on" : ""}" type="button" data-category-visible="${slug}" aria-pressed="${c.visible ? "true" : "false"}"
+                  title="${c.visible ? "In the shop menu. Click to hide it from the menu." : "Not in the shop menu. Click to show it."}">
+                  ${c.visible ? "Shown" : "Hidden"}
+                </button>
+              </td>
+              <td class="num">
+                <div class="table-actions">
+                  <button class="btn-xs" type="button" data-category-products="${slug}" ${n.total ? "" : "disabled"} title="See these products in Inventory">View products</button>
+                  <button class="btn-xs" type="button" data-edit-category="${slug}">Edit</button>
+                  <button class="btn-xs danger" type="button" data-delete-category="${slug}">Delete</button>
+                </div>
+              </td>
+            </tr>`;
+        }).join("")}
+      </tbody>
+    </table>`;
+}
+
+/** "Nose pins" → "Nose-pins": letters and numbers only, joined by hyphens. */
+function slugifyCategory(name) {
+  return String(name || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/[^A-Za-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+}
+
+function renderCategoryImagePreview() {
+  const url = resolveProductImageUrl(document.getElementById("catImage").value.trim());
+  document.getElementById("catImagePreview").innerHTML = url
+    ? `<img src="${escapeHtml(url)}" alt="" referrerpolicy="no-referrer">`
+    : `<span aria-hidden="true">${initialOf(document.getElementById("catName").value)}</span>`;
+}
+
+const CATEGORY_IMAGE_HINT = "Without a picture, the first product photo in the category is used.";
+
+function openCategoryEditor(category = null, { forProduct = false } = {}) {
+  categoryForProduct = forProduct && !category;
+  categoryForm.reset();
+  document.getElementById("categoryFormError").textContent = "";
+  document.getElementById("catImageStatus").textContent = CATEGORY_IMAGE_HINT;
+  state.editingCategorySlug = category?.slug || null;
+  categorySlugEdited = Boolean(category);
+  document.getElementById("categoryDialogTitle").textContent = category ? `Edit ${category.name}` : "Add category";
+  document.getElementById("catName").value = category?.name || "";
+  const slugInput = document.getElementById("catSlug");
+  slugInput.value = category?.slug || "";
+  slugInput.readOnly = Boolean(category);
+  document.getElementById("catSlugHint").textContent = category
+    ? `Links to this category use /?category=${category.slug}. This can't be changed, so those links keep working.`
+    : "Used in links such as /?category=Nose-pins. It can't be changed later, so links keep working.";
+  document.getElementById("catDescription").value = category?.description || "";
+  document.getElementById("catImage").value = category?.image || "";
+  document.getElementById("catVisible").checked = category ? Boolean(category.visible) : true;
+  renderCategoryImagePreview();
+  categoryDialog.showModal();
+  document.getElementById("catName").focus();
+}
+
+document.getElementById("catName").addEventListener("input", event => {
+  if (!state.editingCategorySlug && !categorySlugEdited) {
+    document.getElementById("catSlug").value = slugifyCategory(event.target.value);
+  }
+  renderCategoryImagePreview();
+});
+document.getElementById("catSlug").addEventListener("input", event => {
+  categorySlugEdited = event.target.value.trim() !== "";
+});
+document.getElementById("catImage").addEventListener("input", renderCategoryImagePreview);
+document.getElementById("catImageClear").addEventListener("click", () => {
+  document.getElementById("catImage").value = "";
+  document.getElementById("catImageStatus").textContent = CATEGORY_IMAGE_HINT;
+  renderCategoryImagePreview();
+});
+
+document.getElementById("catImageUpload").addEventListener("change", async event => {
+  const input = event.currentTarget;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  const status = document.getElementById("catImageStatus");
+  const saveBtn = document.getElementById("saveCategoryBtn");
+  categoryUploading = true;
+  saveBtn.disabled = true;
+  status.textContent = "Uploading picture…";
+  try {
+    document.getElementById("catImage").value = await uploadProductImage(file);
+    status.textContent = "Picture uploaded. Remember to click Save category.";
+    renderCategoryImagePreview();
+  } catch (error) {
+    status.textContent = error instanceof Error ? error.message : "The picture couldn't be uploaded. Please try again.";
+  } finally {
+    categoryUploading = false;
+    saveBtn.disabled = false;
+  }
+});
+
+categoryForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (categoryUploading) return;
+  const errEl = document.getElementById("categoryFormError");
+  errEl.textContent = "";
+  const editing = state.editingCategorySlug;
+  const name = document.getElementById("catName").value.trim().replace(/\s+/g, " ");
+  const slug = editing || document.getElementById("catSlug").value.trim();
+  const description = document.getElementById("catDescription").value.trim().slice(0, 160);
+  const image = document.getElementById("catImage").value.trim();
+  const visible = document.getElementById("catVisible").checked;
+
+  if (!name || name.length > 40 || /[<>]/.test(name)) {
+    errEl.textContent = "Give the category a name of up to 40 characters (without < or >).";
+    return;
+  }
+  if (/[<>]/.test(description)) {
+    errEl.textContent = "The description can't contain < or >.";
+    return;
+  }
+  if (!CATEGORY_SLUG.test(slug)) {
+    errEl.textContent = "The link name can only use letters, numbers, hyphens and underscores (up to 40).";
+    return;
+  }
+  if (image && !(/^photo-[a-zA-Z0-9-]+$/.test(image) || /^https:\/\/[^\s"'<>]+$/.test(image))) {
+    errEl.textContent = "The picture must be an https:// link or an Unsplash photo ID (photo-…).";
+    return;
+  }
+  if (state.categories.some(c => c.slug !== editing && c.name.trim().toLowerCase() === name.toLowerCase())) {
+    errEl.textContent = `There's already a category called “${name}”.`;
+    return;
+  }
+  if (!editing && state.categories.some(c => c.slug.toLowerCase() === slug.toLowerCase())) {
+    errEl.textContent = `The link name “${slug}” is already used by another category. Choose a different one.`;
+    return;
+  }
+
+  const saveBtn = document.getElementById("saveCategoryBtn");
+  const forProduct = categoryForProduct;
+  saveBtn.disabled = true;
+  try {
+    if (editing) {
+      unwrap(await supabase.from("categories").update({ name, description, image, visible }).eq("slug", editing));
+      showToast(`Updated ${name}`);
+    } else {
+      const sortOrder = Math.min(100000, state.categories.reduce((max, c) => Math.max(max, Number(c.sortOrder) || 0), 0) + 10);
+      unwrap(await supabase.from("categories").insert({ slug, name, description, image, visible, sortOrder }));
+      showToast(`Added ${name}`);
+    }
+    categoryDialog.close();
+    await refreshData(["categories"]);
+    if (forProduct && !editing && productDialog.open) {
+      fillCategorySelect(document.getElementById("prodCategory"), { keep: slug });
+    }
+  } catch (error) {
+    errEl.textContent = friendlyError(error);
+    reportError(error, editing ? OperationType.UPDATE : OperationType.CREATE, `categories/${slug}`, friendlyError(error));
+  } finally {
+    saveBtn.disabled = false;
+  }
+});
+
+async function toggleCategoryVisibility(slug) {
+  const category = state.categories.find(c => c.slug === slug);
+  if (!category) return;
+  try {
+    unwrap(await supabase.from("categories").update({ visible: !category.visible }).eq("slug", slug));
+    showToast(category.visible ? `${category.name} is hidden from the shop menu` : `${category.name} is back in the shop menu`);
+    await refreshData(["categories"]);
+  } catch (error) {
+    reportError(error, OperationType.UPDATE, `categories/${slug}`);
+  }
+}
+
+async function moveCategory(slug, step) {
+  const list = state.categories.slice();
+  const from = list.findIndex(c => c.slug === slug);
+  const to = from + step;
+  if (from < 0 || to < 0 || to >= list.length) return;
+  [list[from], list[to]] = [list[to], list[from]];
+  // Shown straight away; the database is updated in the background.
+  state.categories = list.map((c, i) => ({ ...c, sortOrder: (i + 1) * 10 }));
+  renderCategoriesTable();
+  try {
+    unwrap(await supabase.rpc("admin_reorder_categories", { p_slugs: list.map(c => c.slug) }));
+  } catch (error) {
+    reportError(error, OperationType.UPDATE, "categories/order");
+    await refreshData(["categories"]);
+  }
+}
+
+async function deleteCategory(slug) {
+  const category = state.categories.find(c => c.slug === slug);
+  if (!category) return;
+  await ensureData(["products"]);
+  const count = state.products.filter(p => p.category === slug).length;
+  const pieces = `${count} product${count === 1 ? "" : "s"}`;
+  let moveTo = null;
+  if (count) {
+    const others = state.categories.filter(c => c.slug !== slug);
+    if (!others.length) {
+      showToast(`Add another category first, so the ${pieces} in ${category.name} have somewhere to go.`, true);
+      return;
+    }
+    moveTo = await askInput({
+      title: `Delete ${category.name}`,
+      message: `${category.name} has ${pieces}. Choose the category to move ${count === 1 ? "it" : "them"} to; then ${category.name} is deleted.`,
+      type: "select",
+      options: others.map(c => [c.slug, c.name]),
+      value: others[0].slug,
+      okLabel: "Move and delete"
+    });
+    if (moveTo === null || !others.some(c => c.slug === moveTo)) return;
+  } else {
+    const ok = await askConfirmation(
+      `Delete ${category.name}?`,
+      `It has no products. Links to /?category=${slug} will show all jewellery instead.`,
+      "Delete category"
+    );
+    if (!ok) return;
+  }
+  try {
+    const moved = unwrap(await supabase.rpc("admin_delete_category", { p_slug: slug, p_move_to: moveTo }));
+    showToast(moved ? `Deleted ${category.name}. ${pieces} moved to ${categoryName(moveTo)}.` : `Deleted ${category.name}`);
+    await refreshData(moved ? ["categories", "products"] : ["categories"]);
+  } catch (error) {
+    reportError(error, OperationType.DELETE, `categories/${slug}`);
+  }
+}
+
+document.getElementById("openNewCategoryBtn").addEventListener("click", () => openCategoryEditor(null));
+document.getElementById("prodNewCategoryBtn").addEventListener("click", async () => {
+  await ensureData(["categories"]);
+  openCategoryEditor(null, { forProduct: true });
+});
+categoryDialog.addEventListener("close", () => {
+  categoryForProduct = false;
+});
+document.getElementById("closeCategoryDialog").addEventListener("click", () => categoryDialog.close());
+document.getElementById("cancelCategoryBtn").addEventListener("click", () => categoryDialog.close());
+
+document.getElementById("categoriesTableWrap").addEventListener("click", event => {
+  const btn = event.target.closest("button");
+  if (!btn || btn.disabled) return;
+  if (btn.hasAttribute("data-new-category")) openCategoryEditor(null);
+  else if (btn.dataset.categoryMove) moveCategory(btn.dataset.category, Number(btn.dataset.categoryMove));
+  else if (btn.dataset.categoryVisible) toggleCategoryVisibility(btn.dataset.categoryVisible);
+  else if (btn.dataset.editCategory) openCategoryEditor(state.categories.find(c => c.slug === btn.dataset.editCategory));
+  else if (btn.dataset.deleteCategory) deleteCategory(btn.dataset.deleteCategory);
+  else if (btn.dataset.categoryProducts) {
+    fillCategorySelect(document.getElementById("inventoryCategoryFilter"), { withAll: true, keep: btn.dataset.categoryProducts });
+    document.getElementById("inventoryStockFilter").value = "All";
+    document.getElementById("inventorySearchInput").value = "";
+    switchTab("inventory");
+    renderInventoryTable();
   }
 });
 
@@ -1747,7 +2362,7 @@ async function setStock(productId, value) {
   try {
     unwrap(await supabase.from("products").update({ stock: nextStock }).eq("id", productId));
     showToast(`${product.name} stock: ${nextStock}`);
-    await loadAllAdminData();
+    await refreshData(["products"]);
   } catch (error) {
     reportError(error, OperationType.UPDATE, `products/${productId}`);
   }
@@ -1759,7 +2374,7 @@ async function toggleProductVisibility(productId) {
   try {
     unwrap(await supabase.from("products").update({ active: !product.active }).eq("id", productId));
     showToast(`${product.name} is now ${!product.active ? "visible" : "hidden"}`);
-    await loadAllAdminData();
+    await refreshData(["products"]);
   } catch (error) {
     reportError(error, OperationType.UPDATE, `products/${productId}`);
   }
@@ -1777,7 +2392,7 @@ async function deleteProductById(productId) {
   try {
     unwrap(await supabase.from("products").delete().eq("id", productId));
     showToast(`Deleted ${product.name}`);
-    await loadAllAdminData();
+    await refreshData(["products"]);
   } catch (error) {
     reportError(error, OperationType.DELETE, `products/${productId}`);
   }
@@ -1797,7 +2412,7 @@ async function toggleUserRole(uid) {
   try {
     unwrap(await supabase.rpc("admin_set_role", { p_uid: uid, p_role: nextRole }));
     showToast(`${target.email} is now ${nextRole}`);
-    await loadAllAdminData();
+    await refreshData(["users"]);
   } catch (error) {
     reportError(error, OperationType.WRITE, `users/${uid}`);
   }
@@ -1818,7 +2433,7 @@ async function toggleUserStatus(uid) {
   try {
     unwrap(await supabase.from("profiles").update({ status: nextStatus }).eq("uid", uid));
     showToast(`${target.email} is now ${statusLabel(nextStatus).toLowerCase()}`);
-    await loadAllAdminData();
+    await refreshData(["users"]);
   } catch (error) {
     reportError(error, OperationType.UPDATE, `users/${uid}`);
   }
@@ -1915,7 +2530,12 @@ function renderUserDetail(uid) {
     : `<div class="admin-empty"><p>No reviews yet.</p></div>`;
 }
 
-function openUserDetail(uid) {
+function renderOpenUserDetail() {
+  if (userDetailDialog.open && state.selectedUserUid) renderUserDetail(state.selectedUserUid);
+}
+
+async function openUserDetail(uid) {
+  await ensureData(["users", "orders", "reviews", "subscribers"]);
   if (!state.users.some(u => u.uid === uid)) {
     showToast("That account's profile could not be found.", true);
     return;
@@ -1939,7 +2559,7 @@ document.getElementById("saveUserNoteBtn").addEventListener("click", async () =>
     unwrap(await supabase.from("profiles").update({ adminNote: note }).eq("uid", uid));
     showToast("Note saved");
     document.getElementById("userAdminNote").blur();
-    await loadAllAdminData();
+    await refreshData(["users"]);
   } catch (error) {
     reportError(error, OperationType.UPDATE, `users/${uid}`);
   }
@@ -1984,7 +2604,7 @@ async function handleReviewAction(action, reviewId) {
     showToast(action === "approve" ? "Review approved — it's now on the store"
       : action === "hide" ? "Review hidden from the store"
       : "Review deleted");
-    await loadAllAdminData();
+    await refreshData(["reviews", "products"]);
   } catch (error) {
     reportError(error, OperationType.WRITE, `reviews/${reviewId}`);
   }
@@ -2000,7 +2620,7 @@ document.getElementById("saveReviewReply").addEventListener("click", async () =>
     unwrap(await supabase.from("reviews").update({ adminReply: reply }).eq("id", review.id));
     reviewReplyDialog.close();
     showToast(reply ? "Reply saved" : "Reply removed");
-    await loadAllAdminData();
+    await refreshData(["reviews"]);
   } catch (error) {
     reportError(error, OperationType.UPDATE, `reviews/${review.id}`);
   }
@@ -2058,16 +2678,18 @@ async function handleBulkAction(action) {
     }));
     doneMessage = `Stock updated for ${label}`;
   } else if (action === "category") {
+    await ensureData(["categories"]);
+    const options = categoryOptions();
     const value = await askInput({
       title: "Change category",
       message: `Move ${label} to this category:`,
       type: "select",
-      options: CATEGORIES,
+      options: options.map(c => [c.slug, c.name]),
       value: selected[0].category
     });
-    if (value === null || !CATEGORIES.includes(value)) return;
+    if (value === null || !options.some(c => c.slug === value)) return;
     updates = selected.map(p => ({ id: p.id, data: { category: value } }));
-    doneMessage = `${label} moved to ${value}`;
+    doneMessage = `${label} moved to ${categoryName(value)}`;
   } else if (action === "price") {
     const value = await askInput({
       title: "Change price by percent",
@@ -2100,7 +2722,7 @@ async function handleBulkAction(action) {
     await commitProductBatch(updates);
     if (action === "delete") state.selectedProductIds.clear();
     showToast(doneMessage);
-    await loadAllAdminData();
+    await refreshData(["products"]);
   } catch (error) {
     reportError(error, OperationType.WRITE, "products");
   }
@@ -2151,7 +2773,7 @@ document.getElementById("storeSettingsForm").addEventListener("submit", async ev
   try {
     unwrap(await supabase.from("settings").upsert({ id: "store", ...payload }));
     showToast("Store settings saved");
-    await loadAllAdminData();
+    await refreshData(["settings"]);
   } catch (error) {
     reportError(error, OperationType.WRITE, "settings/store");
   }
@@ -2180,7 +2802,8 @@ function downloadCsv(filename, headers, rows) {
   URL.revokeObjectURL(url);
 }
 
-document.getElementById("exportOrdersCsvBtn").addEventListener("click", () => {
+document.getElementById("exportOrdersCsvBtn").addEventListener("click", async () => {
+  await ensureData(["orders"]);
   downloadCsv(
     "shinningstones-orders.csv",
     ["Order Number", "Status", "Payment", "Customer", "Phone", "Email", "Address", "City", "State", "PIN", "Items", "Promo Code", "Discount INR", "Total INR", "Created At"],
@@ -2205,7 +2828,8 @@ document.getElementById("exportOrdersCsvBtn").addEventListener("click", () => {
   showToast("Orders CSV downloaded");
 });
 
-document.getElementById("exportInventoryCsvBtn").addEventListener("click", () => {
+document.getElementById("exportInventoryCsvBtn").addEventListener("click", async () => {
+  await ensureData(["products"]);
   downloadCsv(
     "shinningstones-inventory.csv",
     ["Product ID", "Name", "SKU", "Category", "Price INR", "MRP INR", "Stock", "Visible", "Rating", "Reviews", "Badge"],
@@ -2217,7 +2841,8 @@ document.getElementById("exportInventoryCsvBtn").addEventListener("click", () =>
   showToast("Inventory CSV downloaded — open it in Excel or Google Sheets");
 });
 
-document.getElementById("exportSubscribersCsvBtn").addEventListener("click", () => {
+document.getElementById("exportSubscribersCsvBtn").addEventListener("click", async () => {
+  await ensureData(["subscribers"]);
   downloadCsv(
     "shinningstones-subscribers.csv",
     ["Email", "Status", "Subscribed At"],
@@ -2295,7 +2920,7 @@ document.body.addEventListener("click", async event => {
     try {
       unwrap(await supabase.from("subscribers").update({ status: nextStatus }).eq("id", sub.id));
       showToast(`${sub.email} marked ${nextStatus}`);
-      await loadAllAdminData();
+      await refreshData(["subscribers"]);
     } catch (error) {
       reportError(error, OperationType.UPDATE, `subscribers/${sub.id}`);
     }
@@ -2311,7 +2936,7 @@ document.body.addEventListener("click", async event => {
         ? await supabase.from("newsletter_signups").delete().eq("email", sub.email)
         : await supabase.from("subscribers").delete().eq("id", sub.id));
       showToast(`Removed ${sub.email}`);
-      await loadAllAdminData();
+      await refreshData(["subscribers"]);
     } catch (error) {
       reportError(error, OperationType.DELETE, `subscribers/${sub.id}`);
     }
@@ -2333,6 +2958,7 @@ document.getElementById("orderPaymentFilter").addEventListener("change", renderO
 document.getElementById("inventorySearchInput").addEventListener("input", renderInventoryTable);
 document.getElementById("inventoryCategoryFilter").addEventListener("change", renderInventoryTable);
 document.getElementById("inventoryStockFilter").addEventListener("change", renderInventoryTable);
+document.getElementById("inventorySort").addEventListener("change", renderInventoryTable);
 document.getElementById("userSearchInput").addEventListener("input", renderUsersTable);
 document.getElementById("reviewSearchInput").addEventListener("input", renderReviewsTable);
 document.getElementById("reviewRatingFilter").addEventListener("change", renderReviewsTable);
@@ -2347,9 +2973,20 @@ document.getElementById("reviewStatusFilters").addEventListener("click", event =
 });
 document.getElementById("userRoleFilter").addEventListener("change", renderUsersTable);
 document.getElementById("userStatusFilter").addEventListener("change", renderUsersTable);
-document.getElementById("refreshAllBtn").addEventListener("click", async () => {
-  await loadAllAdminData();
-  showToast("Data refreshed");
+document.getElementById("refreshAllBtn").addEventListener("click", async event => {
+  const btn = event.currentTarget;
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  try {
+    // Everything already loaded, plus whatever the open section needs (orders bring their photos with them).
+    const names = new Set([...dataLoaded, ...(TAB_DATA[state.activeTab] || [])]);
+    names.delete("orderThumbs");
+    await refreshData([...names]);
+    showToast("Data refreshed");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
 });
 
 onAuthStateChanged(async user => {
@@ -2403,9 +3040,18 @@ onAuthStateChanged(async user => {
 
     adminGate.hidden = true;
     adminShell.hidden = false;
+    if (dataLoadedFor !== user.uid) {
+      dataLoadedFor = user.uid;
+      dataLoaded.clear();
+    }
+    // Lets this administrator keep using the shop while it's closed to customers (Website availability).
+    setAdminPreviewCookie().catch(() => {});
+    if (window.location.hash === "#availability") switchTab("availability");
     document.getElementById("adminUserName").textContent = profile?.name || user.displayName || "Administrator";
     document.getElementById("adminUserEmail").textContent = user.email || "";
-    await loadAllAdminData();
+    // The open section first, then the rest in the background.
+    await loadSection(state.activeTab);
+    prefetchOtherSections();
   } catch (error) {
     setGate(
       "Could not verify admin session",

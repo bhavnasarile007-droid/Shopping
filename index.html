@@ -11,15 +11,43 @@
   <meta property="og:image" content="og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "OnlineStore",
+    "name": "ShinningStones",
+    "url": "/",
+    "logo": "/logo.png",
+    "description": "Everyday jewellery: necklaces, earrings, rings, bracelets, sets and anklets, with free delivery across India.",
+    "email": "bhavnasarile007@gmail.com",
+    "telephone": "+91-93657-79227",
+    "sameAs": [
+      "https://www.instagram.com/shinning_stones_store/",
+      "https://www.facebook.com/share/1Dq7gwWCbM/"
+    ]
+  }
+  </script>
   <script>
     /* Set the theme before first paint so the page never flashes the wrong colours. */
     (function () {
       var t; try { t = localStorage.getItem("jfy-theme"); } catch (e) {}
       if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       document.documentElement.dataset.theme = t;
+      /* Shop colours chosen in the admin console, remembered from the last visit (store-colors.js keeps them current). */
+      try {
+        var c = JSON.parse(localStorage.getItem("ss-store-colors") || "null"), r = document.documentElement, n, ok = false,
+          p = { accent: "--ss-accent", text: "--ss-text", background: "--ss-bg", bar: "--ss-bar", barText: "--ss-bar-text" };
+        if (c && typeof c === "object") { ok = true; for (n in p) if (!/^#[0-9a-f]{6}$/.test(c[n])) ok = false; }
+        if (ok) { for (n in p) r.style.setProperty(p[n], c[n]); r.setAttribute("data-store-colors", ""); }
+      } catch (e) {}
+      /* Website availability. On Netlify the edge function has already checked that the store is open (it sets
+         the ss_gate cookie). Elsewhere the page stays hidden until app.js has checked, so a closed store never
+         flashes. styles.css shows the page after 4 seconds whatever happens. */
+      if (!/(?:^|;\s*)ss_gate=/.test(document.cookie)) document.documentElement.classList.add("ss-checking");
     })();
   </script>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="spiral-loader.css">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -34,45 +62,10 @@
     });
   </script>
 </head>
-<body>
-  <div class="top-note" id="topNoteBanner">A little sparkle for you — <strong>free delivery on every order</strong></div>
-
-  <header>
-    <div class="header-main">
-      <a class="brand" href="#" aria-label="ShinningStones home"><img class="brand-logo" src="logo.png" width="640" height="473" alt="ShinningStones"></a>
-      <label class="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
-        <input id="searchInput" type="search" placeholder="Search necklaces, earrings, rings..." aria-label="Search jewellery">
-      </label>
-      <div class="header-actions">
-        <button class="action theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false" title="Dark mode">
-          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"></path></svg>
-          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"></path></svg>
-        </button>
-        <a class="action" id="favouritesLink" href="#favourites" aria-label="Your favourites, 0 saved">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"></path></svg>
-          <span class="label">Favourites</span><span class="cart-count" id="favouritesCount">0</span>
-        </a>
-        <button class="action" id="profileButton" aria-label="Your account">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c.5-3.6 3.2-5.5 7-5.5s6.5 1.9 7 5.5"></path></svg>
-          <span class="label">Account</span>
-        </button>
-        <button class="action" id="cartButton" aria-label="Shopping bag">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 8h14l-1 12H6L5 8Z"></path><path d="M9 9V6a3 3 0 0 1 6 0v3"></path></svg>
-          <span class="label">Bag</span><span class="cart-count" id="cartCount">0</span>
-        </button>
-      </div>
-    </div>
-    <nav class="category-nav" aria-label="Jewellery categories">
-      <button class="active" data-category="All">All jewellery</button>
-      <button data-category="Necklaces">Necklaces</button>
-      <button data-category="Earrings">Earrings</button>
-      <button data-category="Rings">Rings</button>
-      <button data-category="Bracelets">Bracelets</button>
-      <button data-category="Sets">Jewellery sets</button>
-      <button data-category="Anklets">Anklets</button>
-    </nav>
-  </header>
+<body data-shop>
+  <!-- Initial page loader (spiral-loader.js). It also waits for the store availability check below. -->
+  <script src="/spiral-loader.js" data-wait-class="ss-checking"></script>
+  <script src="/site-chrome.js" data-part="header"></script>
 
   <main>
     <div id="shopView">
@@ -105,21 +98,71 @@
         <div><h2 id="categoriesTitle">Shop jewellery by type</h2><p>Find the finishing touch that feels like you.</p></div>
         <button class="text-link" data-show-all>Shop all jewellery&nbsp; →</button>
       </div>
-      <div class="category-grid">
-        <button class="category-card" data-category="Necklaces"><img src="https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=500&q=80" alt="Gold necklace"><span>Necklaces</span></button>
-        <button class="category-card" data-category="Earrings"><img src="https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?auto=format&fit=crop&w=500&q=80" alt="Statement earrings"><span>Earrings</span></button>
-        <button class="category-card" data-category="Rings"><img src="https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=500&q=80" alt="Gold rings"><span>Rings</span></button>
-        <button class="category-card" data-category="Bracelets"><img src="https://images.unsplash.com/photo-1611591437281-460bfbe1220a?auto=format&fit=crop&w=500&q=80" alt="Delicate bracelet"><span>Bracelets</span></button>
-        <button class="category-card" data-category="Sets"><img src="https://images.unsplash.com/photo-1617038220319-276d3cfab638?auto=format&fit=crop&w=500&q=80" alt="Coordinated jewellery set"><span>Jewellery sets</span></button>
-        <button class="category-card" data-category="Anklets"><img src="https://images.unsplash.com/photo-1630019852942-f89202989a59?auto=format&fit=crop&w=500&q=80" alt="Minimal gold anklet"><span>Anklets</span></button>
-      </div>
+      <!-- Filled in by app.js from the categories chosen in the admin console -->
+      <div class="category-grid" id="categoryGrid"></div>
     </section>
 
     <section id="featured" aria-labelledby="featuredTitle">
       <div class="section-heading">
-        <div><h2 id="featuredTitle">Today’s jewellery picks</h2><p>Beautiful details, made to be worn and loved.</p></div>
+        <div><h2 id="featuredTitle">Today’s jewellery picks</h2><p id="featuredSubtitle">Beautiful details, made to be worn and loved.</p></div>
         <button class="text-link" data-show-all>View all&nbsp; →</button>
       </div>
+
+      <!-- Sort and filters (app.js). They work on top of the search box and the category menu. -->
+      <div class="shop-toolbar">
+        <div class="shop-toolbar-row">
+          <button class="filter-toggle" id="filterToggle" type="button" aria-expanded="false" aria-controls="filterPanel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>
+            Filters<span class="filter-count" id="filterCount" hidden></span>
+          </button>
+          <div class="active-filters" id="activeFilters" aria-label="Filters in use"></div>
+          <label class="sort-control">
+            <span>Sort by</span>
+            <select id="sortSelect" aria-label="Sort products">
+              <option value="featured">Featured</option>
+              <option value="newest">Newest first</option>
+              <option value="price-asc">Price: low to high</option>
+              <option value="price-desc">Price: high to low</option>
+              <option value="discount">Biggest discount</option>
+              <option value="rating">Top rated</option>
+            </select>
+          </label>
+        </div>
+        <form class="filter-panel" id="filterPanel" hidden>
+          <label class="filter-field">
+            <span>Category</span>
+            <select id="filterCategory"><option value="All">All jewellery</option></select>
+          </label>
+          <fieldset class="filter-field">
+            <legend>Price (₹)</legend>
+            <div class="price-range">
+              <input id="filterMinPrice" type="number" inputmode="numeric" min="0" max="1000000" step="1" placeholder="Min" aria-label="Lowest price in rupees">
+              <span aria-hidden="true">–</span>
+              <input id="filterMaxPrice" type="number" inputmode="numeric" min="0" max="1000000" step="1" placeholder="Max" aria-label="Highest price in rupees">
+            </div>
+            <div class="price-presets" id="pricePresets"></div>
+          </fieldset>
+          <label class="filter-field">
+            <span>Rating</span>
+            <select id="filterRating">
+              <option value="0">Any rating</option>
+              <option value="4.5">4.5 ★ and up</option>
+              <option value="4">4 ★ and up</option>
+              <option value="3">3 ★ and up</option>
+            </select>
+          </label>
+          <fieldset class="filter-field">
+            <legend>Show only</legend>
+            <label class="filter-check"><input id="filterInStock" type="checkbox"> In stock</label>
+            <label class="filter-check"><input id="filterOnSale" type="checkbox"> On sale</label>
+          </fieldset>
+          <div class="filter-panel-actions">
+            <button class="text-link" type="button" data-clear-filters>Clear all</button>
+            <button class="primary-btn" type="submit">Show results</button>
+          </div>
+        </form>
+      </div>
+
       <p class="results-count" id="resultsCount" role="status" aria-live="polite" hidden></p>
       <div class="products" id="productGrid"></div>
     </section>
@@ -154,7 +197,7 @@
         <li>If something isn't right with your order, see our <a href="#returns">Returns &amp; Exchange</a> policy.</li>
       </ul>
       <h3>Contact</h3>
-      <p>Email: <a href="mailto:bhavnasarile007@gmail.com">bhavnasarile007@gmail.com</a><br>Phone / WhatsApp: <a href="tel:+919365779227">+91 93657 79227</a></p>
+      <p>Email: <a href="mailto:bhavnasarile007@gmail.com">bhavnasarile007@gmail.com</a><br>Phone / WhatsApp: <a href="tel:+919365779227">+91 93657 79227</a><br>Instagram: <a href="https://www.instagram.com/shinning_stones_store/" target="_blank" rel="me noopener">@shinning_stones_store</a><br>Facebook: <a href="https://www.facebook.com/share/1Dq7gwWCbM/" target="_blank" rel="me noopener">ShinningStones</a></p>
     </section>
 
     <section class="info-page policy-page" id="shippingPage" data-page="shipping" aria-labelledby="shippingTitle" hidden>
@@ -180,7 +223,7 @@
         <li>Pay the full order amount in cash to the delivery person when your parcel arrives.</li>
         <li>Please keep the exact amount ready if you can; delivery staff may not carry change.</li>
         <li>You need to be signed in with a verified email to place a COD order.</li>
-        <li>You can cancel your order from <em>Account → Your orders</em> while its status is still “placed”. Once it is dispatched, it can no longer be cancelled online — please contact us.</li>
+        <li>You can cancel your order from <em><a href="/orders">Account → Menu</a></em> while its status is still “placed”. Once it is dispatched, it can no longer be cancelled online — please contact us.</li>
         <li>Please don't place an order you don't intend to accept. If deliveries to an account are refused repeatedly, we may pause COD for that account.</li>
       </ul>
       <h3>Questions about your delivery?</h3>
@@ -211,13 +254,7 @@
     </section>
   </main>
 
-  <footer>
-    <div class="footer-inner">
-      <a class="footer-brand" href="#" aria-label="ShinningStones home"><img class="footer-logo" src="logo.png" width="640" height="473" alt="ShinningStones"></a>
-      <span>Little details, lots of sparkle. © <span id="year"></span> ShinningStones</span>
-      <div class="footer-links"><a href="#featured">Collections</a><a href="#shipping">Shipping &amp; COD</a><a href="#returns">Returns</a><a href="#about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
-    </div>
-  </footer>
+  <script src="/site-chrome.js" data-part="footer"></script>
 
   <dialog class="account-dialog" id="accountDialog" aria-labelledby="accountTitle">
     <div class="account-content">
@@ -284,55 +321,37 @@
         </div>
       </div>
       <div class="signed-in-panel" id="signedInPanel" hidden>
-        <p id="signedInMessage"></p>
         <p class="inactive-notice" id="inactiveNotice" hidden>Your account is currently inactive, so you can't place orders or write reviews. Please contact the store for help.</p>
-        <div class="account-actions-row">
-          <a class="primary-btn" id="openAdminConsoleLink" href="admin.html" hidden>Open admin console</a>
-          <button class="sign-out-button" id="changePasswordBtn" type="button" hidden>Change password</button>
-          <button class="sign-out-button" id="signOutButton" type="button">Sign out</button>
-        </div>
-        <div class="my-orders-section address-section" id="addressSection">
-          <h3>Default delivery address</h3>
-          <div id="addressView">
-            <p class="address-empty" id="addressEmpty">No default address yet. Save one and checkout fills it in for you.</p>
-            <address class="address-card" id="addressCard" hidden></address>
-            <div class="account-actions-row">
-              <button class="sign-out-button" id="editAddressBtn" type="button">Add address</button>
-              <button class="sign-out-button remove-address-btn" id="removeAddressBtn" type="button" hidden>Remove</button>
-            </div>
+
+        <!-- Account home: links to the Settings (/settings) and Menu (/orders) pages -->
+        <div class="account-view" id="accountHomeView">
+          <p class="signed-in-message" id="signedInMessage"></p>
+          <div class="account-tiles">
+            <a class="account-tile" id="openSettingsBtn" href="/settings">
+              <span class="account-tile-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+              </span>
+              <span class="account-tile-text">
+                <strong>Settings</strong>
+                <span>Name, phone number &amp; address</span>
+              </span>
+              <span class="account-tile-arrow" aria-hidden="true">›</span>
+            </a>
+            <a class="account-tile" id="openMenuBtn" href="/orders">
+              <span class="account-tile-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+              </span>
+              <span class="account-tile-text">
+                <strong>Menu</strong>
+                <span>Your orders, status, ratings &amp; reorder</span>
+              </span>
+              <span class="account-tile-arrow" aria-hidden="true">›</span>
+            </a>
           </div>
-          <form class="account-form checkout-form address-form" id="addressForm" hidden>
-            <div class="checkout-fields">
-              <label class="full-width">Full name
-                <input name="name" type="text" autocomplete="name" required minlength="2" maxlength="80" placeholder="Name for delivery">
-              </label>
-              <label>Phone number
-                <input name="phone" type="tel" autocomplete="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number" required maxlength="10" placeholder="10-digit mobile number">
-              </label>
-              <label>PIN code
-                <input name="pincode" type="text" autocomplete="postal-code" inputmode="numeric" pattern="[1-9][0-9]{5}" title="Enter a 6-digit PIN code" required maxlength="6" placeholder="6-digit PIN code" aria-describedby="addressPincodeStatus">
-                <span class="pincode-status" id="addressPincodeStatus" aria-live="polite" hidden></span>
-              </label>
-              <label class="full-width">Address
-                <textarea name="address" autocomplete="street-address" required minlength="10" maxlength="300" placeholder="House number, street, area"></textarea>
-              </label>
-              <label>City
-                <input name="city" type="text" autocomplete="address-level2" required minlength="2" maxlength="60" placeholder="City">
-              </label>
-              <label>State
-                <input name="state" type="text" autocomplete="address-level1" required minlength="2" maxlength="60" placeholder="State">
-              </label>
-            </div>
-            <p class="auth-error" id="addressError" role="alert" aria-live="polite"></p>
-            <div class="account-actions-row">
-              <button class="primary-btn" id="saveAddressBtn" type="submit">Save address</button>
-              <button class="sign-out-button" id="cancelAddressBtn" type="button">Cancel</button>
-            </div>
-          </form>
-        </div>
-        <div class="my-orders-section">
-          <h3>Your orders</h3>
-          <div class="my-orders-list" id="myOrdersList"></div>
+          <div class="account-actions-row">
+            <a class="primary-btn" id="openAdminConsoleLink" href="admin.html" hidden>Open admin console</a>
+            <button class="sign-out-button" id="signOutButton" type="button">Sign out</button>
+          </div>
         </div>
       </div>
     </div>
@@ -532,7 +551,7 @@
         <button class="secondary-btn" id="copyUpiIdBtn" type="button">Copy</button>
       </div>
       <p class="upi-hint">When you scan or pay to the UPI ID, enter <strong id="upiPayAmountNote">₹0</strong> and write <strong id="upiPayOrderNote"></strong> in the note.</p>
-      <p class="checkout-note">We confirm your order once the payment reaches us. Already paid? You can close this window. You can open these details again from Account → Your orders.</p>
+      <p class="checkout-note">We confirm your order once the payment reaches us. Already paid? You can close this window. You can open these details again from Account → Menu.</p>
       <button class="sign-out-button" id="upiPayDoneBtn" type="button">Done</button>
     </div>
   </dialog>

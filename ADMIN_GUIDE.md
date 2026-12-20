@@ -20,7 +20,26 @@ Customers choose **UPI** or **Cash on Delivery** at checkout. A UPI order shows 
 - **Show or hide a product:** click the green **Visible** or red **Hidden** button. Hidden products stay saved but customers can't see them.
 - **Change many products at once:** tick the boxes next to the products. A bar appears where you can show or hide them, set or add stock, change category, change price by a percentage (for example `-20` for a 20% sale), or delete them.
 - **Add a similar product quickly:** click **Copy** on an existing product. The copy starts hidden, so you can edit it before customers see it.
+- **Find products:** search by name, SKU, ID or category, filter by category or stock, and sort by name, newest, price, stock or category.
 - **Export CSV** downloads the whole catalog for Excel or Google Sheets.
+
+## Categories
+
+The **Categories** tab holds the groups customers shop by: the menu under the search bar, the picture cards under **Shop jewellery by type** on the home page, and the **Category** choice in the shop's filters.
+
+- **Add a category:** click **Add category** and type its name. The **link name** fills itself in (for example `Nose-pins` for "Nose pins") and is used in links such as `/?category=Nose-pins`. It can't be changed later, so links you've shared keep working. Then open a product's **Edit** and choose the new category, or tick several products in **Inventory** and use **Change category…**.
+- **Rename or describe it:** click **Edit**. The name can change at any time. The optional description appears under the heading when a customer opens the category.
+- **Picture:** upload one, or paste an `https://` link. Without one, the card uses the first product photo in that category.
+- **Order:** use the ↑ ↓ arrows. The menu and the home page cards follow this order.
+- **Shown / Hidden:** a hidden category is left out of the menu and the home page cards. Its products still appear under **All jewellery** and in search, and a link to it still works, so you can use a hidden category for a collection that only a campaign button links to (Campaigns → button → **A collection**).
+- **Delete:** if the category still has products, you choose which category they move to first. Nothing is ever left without a category.
+- **View products** opens Inventory showing just that category.
+
+### What customers can do
+
+Under the products heading, customers can **sort** (newest, price, biggest discount, top rated) and open **Filters** to narrow by category, price (with ready-made price ranges taken from your own prices), star rating, in stock only and on sale only. Each filter in use shows as a chip they can remove with ×. The search box matches every word typed against the product's name, category, badge and description.
+
+The address bar keeps the filters, so a link can open the shop already filtered. For example, a campaign button or social post can link to `/?category=Rings&sale=1&sort=price-asc` (rings on sale, cheapest first). The parts are `category`, `q` (search words), `min` and `max` (price in rupees), `rating` (`3`, `4` or `4.5`), `stock=1`, `sale=1`, and `sort` (`newest`, `price-asc`, `price-desc`, `discount`, `rating`).
 
 ## Photos
 
@@ -125,6 +144,32 @@ The primary owner account and your own account can't be made inactive or lose ad
 
 ---
 
+## Website availability (Live, Coming soon, Maintenance)
+
+**Settings → Website availability** lets you close the shop to customers for a while without touching the website files. Your admin console, orders, products and campaigns keep working the whole time.
+
+| Mode | What customers see | Orders |
+| --- | --- | --- |
+| **Live** | The shop, as normal | Open |
+| **Coming soon** | A launch page, with an optional email sign-up and countdown | Refused |
+| **Maintenance** | A "back shortly" page | Refused |
+
+1. Choose a mode. The previews on the right show the page on a computer and a phone as you type.
+2. *(Optional)* Under **When**, pick a time to close the shop and/or a time it reopens by itself (India time). Leave both empty to switch straight away. **Expected reopening** is the date shown to visitors and used for the countdown.
+3. Write a headline and message (or keep the suggested text), choose colours (or a preset), and add a logo, a picture, contact details and social media links if you like.
+4. Click **Save**. Before the shop closes you're asked to confirm. Customers see the change within about 10 seconds; no redeploy is needed.
+
+Good to know:
+
+- **You can still see the shop.** While you're signed in as an admin, the shop opens normally for you, with an orange "Admin preview" bar at the top. **Preview storefront** opens it in a new tab. Other admins get the same.
+- **Customers lose nothing.** Bags, accounts, saved addresses and existing orders are kept. Customers can still cancel an order, and order emails keep going out. Only *new* orders are refused, and the database does that, so it works even if someone has the shop open in an old tab. Admins can still place a test order.
+- **Privacy Policy and Terms stay online**, and the closed page links to them.
+- **Google:** Maintenance tells search engines the shop is *temporarily* unavailable (HTTP 503), so your listing is kept. Keep maintenance to hours or a day or two; for a longer closure, use Coming soon. Coming soon is a normal home page that links to your Privacy Policy, so Google sign-in verification keeps working. Avoid Maintenance while Google is reviewing your sign-in app.
+- **Popups and banners** never appear on the closed page.
+- **Change history** at the bottom shows who changed what and when. A scheduled reopening happens by itself and isn't listed as a separate change.
+- If two admins edit at the same time, the second save is refused with a message, so nobody overwrites the other by accident. Reload and try again.
+- If Supabase can't be reached, the website remembers the last answer for 10 minutes and then shows the shop (orders still can't be placed while the database is down). To show the maintenance page instead, set `AVAILABILITY_FAIL_MODE=closed` in Netlify → Site configuration → Environment variables.
+
 ## One-time setup (for whoever manages Supabase)
 
 The store uses the Supabase project `zpcjudbztnspdtpsebfk` (`https://zpcjudbztnspdtpsebfk.supabase.co`).
@@ -145,3 +190,4 @@ The store uses the Supabase project `zpcjudbztnspdtpsebfk` (`https://zpcjudbztns
 13. **Stock check on confirming** needs `supabase/migrations/20261216000700_confirm_needs_stock.sql` (run it like the others, or `npm run deploy:db`). After that, an order can only be confirmed, shipped or delivered when there is enough stock for it; otherwise the admin console says which item to restock.
 14. **Order status pushes** need `supabase/migrations/20261217000100_push_notifications.sql` (run it like the others, or `npm run deploy:db`), the `ONESIGNAL_REST_API_KEY` secret (see `README.md`), and the `order-notify` function redeployed (`npm run deploy:functions`). After that, when you confirm, ship, deliver or cancel an order, a customer who allowed notifications on the website also gets a short push, and the toast says "customer sent a push". The shop offers notifications right after an order is placed. Signed-in customers get pushes on every browser where they allowed them; guests get them on the browser they ordered from.
 15. **Popups, bars and banners** need `supabase/migrations/20261218000000_promotional_campaigns.sql` (run it like the others, or `npm run deploy:db`). It adds the campaign tables, the `promotion-images` storage bucket and their security rules, and changes nothing that exists. Until it is run, **Marketing → Campaigns** shows an error and the shop simply shows no campaigns.
+16. **Categories** need `supabase/migrations/20261220000000_categories.sql` (run it like the others, or `npm run deploy:db`). It creates the categories table with the six categories the shop started with, links every product to it, and lets campaign buttons lead to any category. Until it is run, the shop keeps showing the six starting categories and the **Categories** tab shows an error.

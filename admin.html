@@ -17,6 +17,7 @@
   <section class="admin-gate" id="adminGate">
     <div class="admin-gate-card">
       <a class="brand" href="./" aria-label="ShinningStones home"><img class="brand-logo" src="logo.png" width="640" height="473" alt="ShinningStones"></a>
+      <span class="loading-spinner admin-gate-spinner" id="gateSpinner" aria-hidden="true"></span>
       <h1 id="gateTitle">Loading console...</h1>
       <p id="gateMessage">Checking your administrator session and database connection.</p>
       <div class="admin-gate-actions" id="gateActions"></div>
@@ -36,32 +37,41 @@
         </button>
         <button class="admin-nav-btn" type="button" data-tab="orders">
           <span>Orders</span>
-          <span class="admin-nav-count" id="navOrdersCount">0</span>
+          <span class="admin-nav-count" id="navOrdersCount"><span class="loading-spinner" aria-hidden="true"></span></span>
         </button>
         <button class="admin-nav-btn" type="button" data-tab="inventory">
           <span>Inventory</span>
-          <span class="admin-nav-count" id="navProductsCount">0</span>
+          <span class="admin-nav-count" id="navProductsCount"><span class="loading-spinner" aria-hidden="true"></span></span>
+        </button>
+        <button class="admin-nav-btn" type="button" data-tab="categories">
+          <span>Categories</span>
+          <span class="admin-nav-count" id="navCategoriesCount"><span class="loading-spinner" aria-hidden="true"></span></span>
         </button>
         <button class="admin-nav-btn" type="button" data-tab="reviews">
           <span>Reviews</span>
-          <span class="admin-nav-count" id="navReviewsCount" title="Reviews waiting for approval">0</span>
+          <span class="admin-nav-count" id="navReviewsCount" title="Reviews waiting for approval"><span class="loading-spinner" aria-hidden="true"></span></span>
         </button>
         <span class="admin-nav-group" id="marketingNavLabel">Marketing</span>
         <button class="admin-nav-btn" type="button" data-tab="promotions">
           <span>Campaigns</span>
-          <span class="admin-nav-count" id="navPromotionsCount" title="Campaigns showing on the store now">0</span>
+          <span class="admin-nav-count" id="navPromotionsCount" title="Campaigns showing on the store now"><span class="loading-spinner" aria-hidden="true"></span></span>
         </button>
         <button class="admin-nav-btn" type="button" data-tab="campaigns">
           <span>Promo codes</span>
-          <span class="admin-nav-count" id="navCampaignsCount" title="Running discount campaigns">0</span>
+          <span class="admin-nav-count" id="navCampaignsCount" title="Running discount campaigns"><span class="loading-spinner" aria-hidden="true"></span></span>
         </button>
         <button class="admin-nav-btn" type="button" data-tab="users">
           <span>Users &amp; Roles</span>
-          <span class="admin-nav-count" id="navUsersCount">0</span>
+          <span class="admin-nav-count" id="navUsersCount"><span class="loading-spinner" aria-hidden="true"></span></span>
         </button>
+        <span class="admin-nav-group">Settings</span>
         <button class="admin-nav-btn" type="button" data-tab="settings">
           <span>Newsletter &amp; Settings</span>
-          <span class="admin-nav-count" id="navSubsCount">0</span>
+          <span class="admin-nav-count" id="navSubsCount"><span class="loading-spinner" aria-hidden="true"></span></span>
+        </button>
+        <button class="admin-nav-btn" type="button" data-tab="availability">
+          <span>Website availability</span>
+          <span class="av-nav-status" id="navAvailabilityStatus" data-state="live">Live</span>
         </button>
       </nav>
 
@@ -70,11 +80,12 @@
         <button class="admin-nav-btn" id="adminSignOutBtn" type="button">Sign out</button>
       </div>
     </aside>
+    <button class="admin-sidebar-backdrop" id="sidebarBackdrop" type="button" aria-label="Close navigation" hidden></button>
 
     <div class="admin-main">
       <header class="admin-topbar">
         <div class="admin-topbar-left">
-          <button class="admin-menu-toggle" id="sidebarToggle" type="button" aria-label="Toggle navigation">☰</button>
+          <button class="admin-menu-toggle" id="sidebarToggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="adminSidebar">☰</button>
           <div>
             <div class="admin-breadcrumb" id="adminBreadcrumb">Admin / Overview</div>
             <h1 id="adminPageTitle">Store Overview</h1>
@@ -89,33 +100,38 @@
         </div>
       </header>
 
+      <div class="av-closed-strip" id="availabilityStrip" hidden>
+        <span id="availabilityStripText">The storefront is closed to customers.</span>
+        <button class="btn-xs" type="button" data-jump-tab="availability">Manage</button>
+      </div>
+
       <main class="admin-workspace">
         <!-- Overview Tab -->
         <section class="admin-tab-panel" id="tab-overview">
           <div class="kpi-grid">
             <article class="kpi-card">
               <div class="kpi-label">Gross Revenue (Active)</div>
-              <div class="kpi-value" id="kpiRevenue">₹0</div>
-              <div class="kpi-sub" id="kpiRevenueSub">Excludes cancelled orders</div>
+              <div class="kpi-value" id="kpiRevenue"><span class="loading-spinner" aria-hidden="true"></span></div>
+              <div class="kpi-sub" id="kpiRevenueSub">Loading…</div>
             </article>
             <article class="kpi-card">
               <div class="kpi-label">Pending &amp; Active Orders</div>
-              <div class="kpi-value" id="kpiActiveOrders">0</div>
-              <div class="kpi-sub" id="kpiOrdersSub">0 total orders</div>
+              <div class="kpi-value" id="kpiActiveOrders"><span class="loading-spinner" aria-hidden="true"></span></div>
+              <div class="kpi-sub" id="kpiOrdersSub">Loading…</div>
             </article>
             <article class="kpi-card">
               <div class="kpi-label">Low-Stock Alerts</div>
-              <div class="kpi-value" id="kpiLowStock">0</div>
-              <div class="kpi-sub" id="kpiStockSub">0 catalog items</div>
+              <div class="kpi-value" id="kpiLowStock"><span class="loading-spinner" aria-hidden="true"></span></div>
+              <div class="kpi-sub" id="kpiStockSub">Loading…</div>
             </article>
             <article class="kpi-card">
               <div class="kpi-label">Registered Customers</div>
-              <div class="kpi-value" id="kpiUsers">0</div>
-              <div class="kpi-sub" id="kpiSubscribersSub">0 newsletter subscribers</div>
+              <div class="kpi-value" id="kpiUsers"><span class="loading-spinner" aria-hidden="true"></span></div>
+              <div class="kpi-sub" id="kpiSubscribersSub">Loading…</div>
             </article>
           </div>
 
-          <div class="attention-strip" id="attentionStrip"></div>
+          <div class="attention-strip" id="attentionStrip"><span class="attention-label"><span class="loading-spinner" aria-hidden="true"></span> Checking what needs your attention…</span></div>
 
           <div class="admin-split" style="margin-top: 20px;">
             <div class="panel-card">
@@ -126,7 +142,7 @@
                 </div>
                 <button class="btn-xs" type="button" data-jump-tab="orders">Manage all orders</button>
               </div>
-              <div class="table-wrap" id="overviewOrdersWrap"></div>
+              <div class="table-wrap" id="overviewOrdersWrap"><div class="loading-state" role="status">Loading recent orders…</div></div>
             </div>
 
             <div class="panel-card">
@@ -137,7 +153,7 @@
                 </div>
                 <button class="btn-xs" type="button" id="seedDefaultsOverviewBtn">Seed 8 defaults</button>
               </div>
-              <div id="overviewStockWrap"></div>
+              <div id="overviewStockWrap"><div class="loading-state" role="status">Loading inventory…</div></div>
             </div>
           </div>
         </section>
@@ -170,7 +186,7 @@
                 <input class="admin-input" id="orderSearchInput" type="search" placeholder="Search order #, name, phone, city...">
               </div>
             </div>
-            <div class="table-wrap" id="ordersTableWrap"></div>
+            <div class="table-wrap" id="ordersTableWrap"><div class="loading-state" role="status">Loading orders…</div></div>
           </div>
         </section>
 
@@ -192,12 +208,6 @@
               <div class="toolbar-group">
                 <select class="admin-select" id="inventoryCategoryFilter" aria-label="Filter by category">
                   <option value="All">All categories</option>
-                  <option value="Necklaces">Necklaces</option>
-                  <option value="Earrings">Earrings</option>
-                  <option value="Rings">Rings</option>
-                  <option value="Bracelets">Bracelets</option>
-                  <option value="Sets">Sets</option>
-                  <option value="Anklets">Anklets</option>
                 </select>
                 <select class="admin-select" id="inventoryStockFilter" aria-label="Filter by stock state">
                   <option value="All">All stock states</option>
@@ -206,8 +216,16 @@
                   <option value="out">Out of stock</option>
                   <option value="hidden">Hidden</option>
                 </select>
+                <select class="admin-select" id="inventorySort" aria-label="Sort products">
+                  <option value="name">Name A–Z</option>
+                  <option value="newest">Newest first</option>
+                  <option value="price-asc">Price: low to high</option>
+                  <option value="price-desc">Price: high to low</option>
+                  <option value="stock-asc">Stock: lowest first</option>
+                  <option value="category">Category</option>
+                </select>
               </div>
-              <input class="admin-input" id="inventorySearchInput" type="search" placeholder="Search name, SKU, or ID...">
+              <input class="admin-input" id="inventorySearchInput" type="search" placeholder="Search name, SKU, ID or category...">
             </div>
             <p class="help-tip">Tip: type a new number in the <strong>Stock</strong> box and press Enter to save it. Tick several products to change them all at once.</p>
             <div class="bulk-bar" id="inventoryBulkBar" hidden>
@@ -221,7 +239,24 @@
               <button class="btn-xs danger" type="button" data-bulk="delete">Delete</button>
               <button class="btn-xs" type="button" data-bulk="clear">Clear selection</button>
             </div>
-            <div class="table-wrap" id="inventoryTableWrap"></div>
+            <div class="table-wrap" id="inventoryTableWrap"><div class="loading-state" role="status">Loading products…</div></div>
+          </div>
+        </section>
+
+        <!-- Categories Tab -->
+        <section class="admin-tab-panel" id="tab-categories" hidden>
+          <div class="panel-card">
+            <div class="panel-header">
+              <div>
+                <h2>Categories</h2>
+                <p>The groups customers shop by: the menu under the search bar, the picture cards on the home page, and the Category filter.</p>
+              </div>
+              <div class="toolbar-group">
+                <button class="primary-btn" id="openNewCategoryBtn" type="button">Add category</button>
+              </div>
+            </div>
+            <p class="help-tip">Use the ↑ ↓ arrows to change the order customers see. <strong>Hidden</strong> categories stay out of the menu, but their products still show under “All jewellery” and in search, and a link to the category still works, so you can use one for a collection that only a campaign links to.</p>
+            <div class="table-wrap" id="categoriesTableWrap"><div class="loading-state" role="status">Loading categories…</div></div>
           </div>
         </section>
 
@@ -253,7 +288,7 @@
                 <input class="admin-input" id="reviewSearchInput" type="search" placeholder="Search product, customer, words...">
               </div>
             </div>
-            <div class="table-wrap" id="reviewsTableWrap"></div>
+            <div class="table-wrap" id="reviewsTableWrap"><div class="loading-state" role="status">Loading reviews…</div></div>
           </div>
         </section>
 
@@ -276,7 +311,7 @@
               </div>
               <input class="admin-input" id="campaignSearchInput" type="search" placeholder="Search campaign name...">
             </div>
-            <div class="table-wrap" id="campaignsTableWrap"></div>
+            <div class="table-wrap" id="campaignsTableWrap"><div class="loading-state" role="status">Loading promo codes…</div></div>
           </div>
         </section>
 
@@ -316,7 +351,7 @@
             </div>
             <div class="kpi-grid promo-kpis" id="promoKpis"></div>
             <div id="promoConflicts"></div>
-            <div class="table-wrap" id="promotionsTableWrap"></div>
+            <div class="table-wrap" id="promotionsTableWrap"><div class="loading-state" role="status">Loading campaigns…</div></div>
           </div>
         </section>
 
@@ -344,7 +379,7 @@
               </div>
               <input class="admin-input" id="userSearchInput" type="search" placeholder="Search by name or email...">
             </div>
-            <div class="table-wrap" id="usersTableWrap"></div>
+            <div class="table-wrap" id="usersTableWrap"><div class="loading-state" role="status">Loading users…</div></div>
           </div>
         </section>
 
@@ -393,8 +428,243 @@
                 </div>
                 <button class="btn-xs" id="exportSubscribersCsvBtn" type="button">Export CSV</button>
               </div>
-              <div class="table-wrap" id="subscribersTableWrap"></div>
+              <div class="table-wrap" id="subscribersTableWrap"><div class="loading-state" role="status">Loading subscribers…</div></div>
             </div>
+          </div>
+        </section>
+        <!-- Website availability Tab -->
+        <section class="admin-tab-panel" id="tab-availability" hidden>
+          <div class="panel-card av-status-card" id="avStatusCard" data-state="live">
+            <div class="av-status-main">
+              <span class="av-status-dot" aria-hidden="true"></span>
+              <div>
+                <h2 id="avStatusTitle">Loading…</h2>
+                <p id="avStatusText">Checking the store's current availability.</p>
+              </div>
+            </div>
+            <div class="av-status-actions">
+              <button class="secondary-btn" id="avPreviewStoreBtn" type="button" title="Opens the real shop in a new tab. As an administrator you can always see it.">Preview storefront</button>
+              <a class="secondary-btn" id="avOpenPublicBtn" href="/availability.html" target="_blank" rel="noopener" hidden>Open the customer page</a>
+            </div>
+          </div>
+
+          <p class="av-migration-note" id="avMigrationNote" hidden>
+            Website availability isn't set up in the database yet. Run the migration
+            <code>supabase/migrations/20261218000100_site_availability.sql</code> (npm run deploy:db), then refresh.
+          </p>
+
+          <form class="av-admin" id="avForm" novalidate>
+            <div class="av-admin-editor">
+              <div class="panel-card">
+                <div class="panel-header"><div><h2>1. What customers see</h2><p>Your admin console, orders and products keep working in every mode.</p></div></div>
+                <div class="choice-grid av-mode-grid" role="radiogroup" aria-label="Website mode">
+                  <label class="choice-card av-mode-card" data-mode="live">
+                    <input type="radio" name="mode" value="live">
+                    <span class="av-mode-icon" aria-hidden="true"></span>
+                    <strong>Live</strong>
+                    <span>The shop is open as normal.</span>
+                  </label>
+                  <label class="choice-card av-mode-card" data-mode="coming_soon">
+                    <input type="radio" name="mode" value="coming_soon">
+                    <span class="av-mode-icon" aria-hidden="true"></span>
+                    <strong>Coming soon</strong>
+                    <span>A launch page. Visitors can sign up to hear when you open.</span>
+                  </label>
+                  <label class="choice-card av-mode-card" data-mode="maintenance">
+                    <input type="radio" name="mode" value="maintenance">
+                    <span class="av-mode-icon" aria-hidden="true"></span>
+                    <strong>Maintenance</strong>
+                    <span>"Back shortly" page while you make changes. Search engines are told it's temporary.</span>
+                  </label>
+                </div>
+                <p class="av-mode-hint" id="avModeHint"></p>
+              </div>
+
+              <div class="panel-card" id="avScheduleCard">
+                <div class="panel-header"><div><h2>2. When</h2><p>Times are India time (IST). Leave both empty to switch over as soon as you save.</p></div></div>
+                <div class="field-grid">
+                  <label>Close the shop at (optional)
+                    <input class="admin-input" type="datetime-local" name="startsAt">
+                    <span class="field-hint">Empty = straight away.</span>
+                  </label>
+                  <label>Reopen automatically at (optional)
+                    <input class="admin-input" type="datetime-local" name="endsAt">
+                    <span class="field-hint">Empty = stays closed until you switch it back to Live.</span>
+                  </label>
+                  <label>Expected reopening shown to visitors (optional)
+                    <input class="admin-input" type="datetime-local" name="reopensAt">
+                    <span class="field-hint">Empty = uses the automatic reopening time, if set.</span>
+                  </label>
+                  <div>
+                    <span class="field-label">Countdown</span>
+                    <label class="check-line"><input type="checkbox" name="showCountdown"> Show a countdown to the reopening</label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel-card">
+                <div class="panel-header"><div><h2>3. Words</h2><p>Leave empty to use the suggested text shown in the preview.</p></div></div>
+                <div class="field-grid">
+                  <label class="full">Headline
+                    <input class="admin-input" name="headline" maxlength="90" placeholder="Something beautiful is on its way">
+                  </label>
+                  <label class="full">Message
+                    <textarea class="admin-textarea" name="message" rows="3" maxlength="400" placeholder="We're putting the finishing touches to our new collection…"></textarea>
+                  </label>
+                  <div class="full">
+                    <label class="check-line"><input type="checkbox" name="subscribeEnabled"> Show an email sign-up form (adds visitors to your newsletter list)</label>
+                  </div>
+                  <label class="full">Sign-up text (optional)
+                    <input class="admin-input" name="subscribeText" maxlength="120" placeholder="Be the first to know when we launch.">
+                  </label>
+                </div>
+              </div>
+
+              <div class="panel-card">
+                <div class="panel-header"><div><h2>4. Look</h2><p>Pictures must be uploaded here or be an https:// address.</p></div></div>
+                <div class="field-grid">
+                  <div class="full">
+                    <span class="field-label">Logo</span>
+                    <div class="image-field-row">
+                      <img class="image-field-thumb av-logo-thumb" id="avLogoThumb" src="logo.png" alt="">
+                      <div class="image-field-actions">
+                        <input class="admin-input" name="logoUrl" type="url" maxlength="600" placeholder="Empty = the ShinningStones logo">
+                        <div class="av-inline-buttons">
+                          <label class="btn-xs av-upload">Upload logo<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="logoUrl" hidden></label>
+                          <button class="btn-xs" type="button" data-clear="logoUrl">Use the standard logo</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="full">
+                    <span class="field-label">Picture or promotional artwork</span>
+                    <div class="image-field-row">
+                      <img class="image-field-thumb" id="avImageThumb" alt="" hidden>
+                      <div class="image-field-actions">
+                        <input class="admin-input" name="imageUrl" type="url" maxlength="600" placeholder="No picture">
+                        <div class="av-inline-buttons">
+                          <label class="btn-xs av-upload">Upload picture<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="imageUrl" hidden></label>
+                          <button class="btn-xs" type="button" data-clear="imageUrl">Remove picture</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <span class="field-label">Picture layout</span>
+                    <div class="radio-list">
+                      <label><input type="radio" name="imageLayout" value="background"> Full-screen background</label>
+                      <label><input type="radio" name="imageLayout" value="artwork"> Artwork beside the text</label>
+                    </div>
+                  </div>
+                  <label class="range-field">Background shading <output id="avOverlayOut">55%</output>
+                    <input type="range" name="overlay" min="0" max="90" step="5">
+                    <span class="field-hint">Covers a background picture with the background colour so the text stays readable.</span>
+                  </label>
+                  <div class="full">
+                    <span class="field-label">Colour presets</span>
+                    <div class="av-presets" id="avPresets"></div>
+                  </div>
+                  <div class="field-grid colours full">
+                    <label>Background<span class="color-pair"><input type="color" data-color-for="backgroundColor" aria-label="Background colour"><input class="admin-input" name="backgroundColor" maxlength="7"></span></label>
+                    <label>Text<span class="color-pair"><input type="color" data-color-for="textColor" aria-label="Text colour"><input class="admin-input" name="textColor" maxlength="7"></span></label>
+                    <label>Accent<span class="color-pair"><input type="color" data-color-for="accentColor" aria-label="Accent colour"><input class="admin-input" name="accentColor" maxlength="7"></span></label>
+                  </div>
+                  <p class="field-hint full" id="avContrastHint"></p>
+                </div>
+              </div>
+
+              <div class="panel-card">
+                <div class="panel-header"><div><h2>5. Contact and social media</h2><p>Optional. Only filled-in links are shown.</p></div></div>
+                <div class="field-grid">
+                  <label>Contact email<input class="admin-input" name="contactEmail" type="email" maxlength="254" placeholder="help@yourstore.com"></label>
+                  <label>Contact phone<input class="admin-input" name="contactPhone" type="tel" maxlength="20" placeholder="+91 98765 43210"></label>
+                  <label>Instagram<input class="admin-input" name="social.instagram" type="url" maxlength="300" placeholder="https://instagram.com/…"></label>
+                  <label>Facebook<input class="admin-input" name="social.facebook" type="url" maxlength="300" placeholder="https://facebook.com/…"></label>
+                  <label>YouTube<input class="admin-input" name="social.youtube" type="url" maxlength="300" placeholder="https://youtube.com/@…"></label>
+                  <label>Pinterest<input class="admin-input" name="social.pinterest" type="url" maxlength="300" placeholder="https://pinterest.com/…"></label>
+                  <label>X (Twitter)<input class="admin-input" name="social.x" type="url" maxlength="300" placeholder="https://x.com/…"></label>
+                  <label>WhatsApp<input class="admin-input" name="social.whatsapp" type="url" maxlength="300" placeholder="https://wa.me/919876543210"></label>
+                </div>
+              </div>
+            </div>
+
+            <aside class="av-admin-preview" aria-label="Live preview">
+              <div class="panel-card av-preview-card">
+                <div class="av-preview-head">
+                  <h2>Live preview</h2>
+                  <div class="av-preview-mode" id="avPreviewModeSwitch" hidden>
+                    <span>Preview as</span>
+                    <button class="btn-xs" type="button" data-preview-mode="coming_soon">Coming soon</button>
+                    <button class="btn-xs" type="button" data-preview-mode="maintenance">Maintenance</button>
+                  </div>
+                </div>
+                <div class="av-preview-devices">
+                  <figure class="av-device av-device-desktop">
+                    <div class="av-device-stage" id="avDesktopStage"><iframe id="avDesktopFrame" title="Desktop preview" tabindex="-1"></iframe></div>
+                    <figcaption>Computer</figcaption>
+                  </figure>
+                  <figure class="av-device av-device-phone">
+                    <div class="av-device-stage" id="avPhoneStage"><iframe id="avPhoneFrame" title="Phone preview" tabindex="-1"></iframe></div>
+                    <figcaption>Phone</figcaption>
+                  </figure>
+                </div>
+              </div>
+            </aside>
+
+            <div class="av-save-bar">
+              <p class="auth-error" id="avFormError" role="alert"></p>
+              <span class="av-dirty" id="avDirtyNote" hidden>Unsaved changes</span>
+              <button class="secondary-btn" id="avDiscardBtn" type="button" disabled>Discard changes</button>
+              <button class="primary-btn" id="avSaveBtn" type="submit">Save</button>
+            </div>
+          </form>
+
+          <form class="panel-card sc-card" id="scForm" novalidate>
+            <div class="panel-header">
+              <div>
+                <h2>Live shop colours</h2>
+                <p>The colours customers see while the shop is open. Dark mode keeps its dark background and follows your accent colour.</p>
+              </div>
+              <span class="sc-status" id="scStatus"></span>
+            </div>
+            <p class="av-migration-note" id="scMigrationNote" hidden>
+              Shop colours aren't set up in the database yet. Run the migration
+              <code>supabase/migrations/20261219000000_store_colors.sql</code> (npm run deploy:db), then refresh.
+            </p>
+            <div class="sc-layout">
+              <div class="field-grid">
+                <div class="full">
+                  <span class="field-label">Colour presets</span>
+                  <div class="av-presets" id="scPresets"></div>
+                </div>
+                <div class="field-grid colours full" id="scFields"></div>
+                <p class="field-hint full" id="scContrastHint"></p>
+              </div>
+              <div class="sc-preview" id="scPreview" aria-label="Preview of the shop colours">
+                <div class="sc-bar">A little sparkle for you — free delivery on every order</div>
+                <div class="sc-header"><span class="sc-brand">ShinningStones</span><span class="sc-nav">Necklaces · Earrings · Rings</span></div>
+                <div class="sc-hero">
+                  <span class="sc-eyebrow">New collection</span>
+                  <strong class="sc-title">Everyday jewellery</strong>
+                  <span class="sc-muted">Handpicked pieces, delivered free.</span>
+                  <span class="sc-buttons"><span class="sc-btn">Buy now</span><span class="sc-btn-outline">Add to bag</span></span>
+                </div>
+              </div>
+            </div>
+            <div class="av-save-bar">
+              <p class="auth-error" id="scFormError" role="alert"></p>
+              <span class="av-dirty" id="scDirtyNote" hidden>Unsaved changes</span>
+              <button class="secondary-btn" id="scResetBtn" type="button">Use the standard colours</button>
+              <button class="secondary-btn" id="scDiscardBtn" type="button" disabled>Discard changes</button>
+              <button class="primary-btn" id="scSaveBtn" type="submit">Save colours</button>
+            </div>
+          </form>
+
+          <div class="panel-card">
+            <div class="panel-header">
+              <div><h2>Change history</h2><p>Every change to the website mode, schedule or page, and who made it.</p></div>
+            </div>
+            <div class="table-wrap" id="avLogWrap"><div class="loading-state" role="status">Loading change history…</div></div>
           </div>
         </section>
       </main>
@@ -469,14 +739,10 @@
           </label>
           <label>
             Category
-            <select class="admin-select" id="prodCategory" name="category" required>
-              <option value="Necklaces">Necklaces</option>
-              <option value="Earrings">Earrings</option>
-              <option value="Rings">Rings</option>
-              <option value="Bracelets">Bracelets</option>
-              <option value="Sets">Sets</option>
-              <option value="Anklets">Anklets</option>
-            </select>
+            <div class="category-pick-row">
+              <select class="admin-select" id="prodCategory" name="category" required></select>
+              <button class="btn-xs" id="prodNewCategoryBtn" type="button" title="Create a new category and use it for this product">+ New category</button>
+            </div>
           </label>
           <label>
             SKU
@@ -544,6 +810,60 @@
         <div class="modal-actions">
           <button class="secondary-btn" id="cancelProductBtn" type="button">Cancel</button>
           <button class="primary-btn" id="saveProductBtn" type="submit">Save product</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Add / Edit Category Dialog -->
+  <dialog class="account-dialog" id="categoryDialog" aria-labelledby="categoryDialogTitle">
+    <div class="checkout-content">
+      <div class="account-header">
+        <div>
+          <h2 id="categoryDialogTitle">Add category</h2>
+          <p class="account-subtitle">Customers see the name in the menu and on the home page.</p>
+        </div>
+        <button class="dialog-close" id="closeCategoryDialog" type="button" aria-label="Close category editor">×</button>
+      </div>
+      <form class="account-form" id="categoryForm">
+        <div class="checkout-fields">
+          <label>
+            Name
+            <input id="catName" name="name" type="text" required maxlength="40" placeholder="e.g. Nose pins" autocomplete="off">
+          </label>
+          <label>
+            Link name
+            <input id="catSlug" name="slug" type="text" required maxlength="40" pattern="[A-Za-z0-9_\-]+" placeholder="Nose-pins" autocomplete="off">
+            <span class="cell-sub" id="catSlugHint">Used in links such as /?category=Nose-pins. It can't be changed later, so links keep working.</span>
+          </label>
+          <label class="full-width">
+            Short description (optional)
+            <input id="catDescription" name="description" type="text" maxlength="160" placeholder="Shown under the heading when customers open this category">
+          </label>
+          <div class="full-width category-picture">
+            <div class="category-picture-preview" id="catImagePreview"></div>
+            <div class="category-picture-controls">
+              <span class="category-picture-title">Picture for the home page card <small>(optional)</small></span>
+              <div class="toolbar-group">
+                <label class="btn-xs photo-upload-btn">
+                  Upload picture
+                  <input id="catImageUpload" type="file" accept="image/*" hidden>
+                </label>
+                <button class="btn-xs" id="catImageClear" type="button">Remove picture</button>
+              </div>
+              <input class="admin-input" id="catImage" type="text" maxlength="500" placeholder="Or paste https://... or an Unsplash photo ID">
+              <span class="cell-sub" id="catImageStatus">Without a picture, the first product photo in the category is used.</span>
+            </div>
+          </div>
+          <label class="checkbox-row full-width">
+            <input id="catVisible" name="visible" type="checkbox" checked>
+            <span>Show in the shop menu and on the home page</span>
+          </label>
+        </div>
+        <p class="auth-error" id="categoryFormError" role="alert"></p>
+        <div class="modal-actions">
+          <button class="secondary-btn" id="cancelCategoryBtn" type="button">Cancel</button>
+          <button class="primary-btn" id="saveCategoryBtn" type="submit">Save category</button>
         </div>
       </form>
     </div>

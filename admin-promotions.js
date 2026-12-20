@@ -15,7 +15,6 @@ import {
   uploadPromotionImage
 } from "./supabase-client.js";
 import {
-  CATEGORIES,
   FORMATS,
   INFO_PAGES,
   animateOut,
@@ -245,7 +244,7 @@ function istDate(days = 0) {
 
 // ---------- Module state ----------
 
-let ui = null; // { showToast, askConfirmation, friendlyError, getProducts, onCountsChanged }
+let ui = null; // { showToast, askConfirmation, friendlyError, getProducts, getCategories, onCountsChanged }
 const st = {
   rows: [],
   stats: new Map(),
@@ -532,7 +531,7 @@ async function openStats(row) {
   $("promoStatsSubtitle").textContent = `${STATES[row.state]?.label || row.state} · ${FORMATS[row.format]?.label || ""} · ${from ? `${$("promoRangeFrom").value} to ${$("promoRangeTo").value || "today"} (IST)` : "All time"}`;
   $("promoStatsKpis").innerHTML = kpiCards({ ...s, revenue: Number(s.revenue) || 0 })
     + `<article class="kpi-card"><div class="kpi-label">All uses of its code</div><div class="kpi-value">${num(s.codeUses)}</div><div class="kpi-sub">Including orders not credited to this campaign</div></article>`;
-  $("promoStatsDaily").innerHTML = `<div class="admin-empty"><p>Loading…</p></div>`;
+  $("promoStatsDaily").innerHTML = `<div class="loading-state" role="status">Loading daily activity…</div>`;
   if (!dialog.open) dialog.showModal();
   try {
     const days = unwrap(await supabase.rpc("admin_promotion_daily", { p_id: row.id, p_from: from, p_to: to })) || [];
@@ -609,7 +608,7 @@ function fillDestination(kind) {
   const choiceEl = form.querySelector(`[data-dest-choice="${kind}"]`);
   const pathEl = form.querySelector(`[data-dest-path="${kind}"]`);
   typeEl.value = type;
-  const options = type === "collection" ? CATEGORIES.map(c => [c, c])
+  const options = type === "collection" ? ui.getCategories().map(c => [c.slug, `${c.name}${c.visible === false ? " (hidden)" : ""}`])
     : type === "product" ? ui.getProducts().slice().sort((a, b) => a.name.localeCompare(b.name)).map(p => [p.id, `${p.name}${p.active ? "" : " (hidden)"}`])
       : type === "page" ? Object.entries(INFO_PAGES) : [];
   choiceEl.hidden = !options.length;

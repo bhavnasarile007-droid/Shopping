@@ -14,6 +14,40 @@
   to = "/terms.html"
   status = 200
 
+# The customer's account pages: Settings and Menu (orders)
+[[redirects]]
+  from = "/settings"
+  to = "/settings.html"
+  status = 200
+
+[[redirects]]
+  from = "/orders"
+  to = "/orders.html"
+  status = 200
+
+# Website availability: netlify/edge-functions/site-availability.js runs on "/" only and serves the
+# Coming soon / Maintenance page (503 + Retry-After for maintenance) while the store is closed. The mode is read
+# from Supabase at request time, so switching it in the admin console needs no redeploy.
+# The page's own address is never meant to be indexed.
+[[headers]]
+  for = "/availability.html"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+    Cache-Control = "no-cache"
+
+# Personal account pages: never indexed, never cached by shared caches.
+[[headers]]
+  for = "/settings*"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+    Cache-Control = "private, no-cache"
+
+[[headers]]
+  for = "/orders*"
+  [headers.values]
+    X-Robots-Tag = "noindex"
+    Cache-Control = "private, no-cache"
+
 # Keep the admin console out of search engines.
 [[headers]]
   for = "/admin*"

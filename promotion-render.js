@@ -14,7 +14,6 @@ export const FORMATS = {
   fullscreen: { label: "Full-screen offer", overlay: true }
 };
 
-export const CATEGORIES = ["Necklaces", "Earrings", "Rings", "Bracelets", "Sets", "Anklets"];
 export const INFO_PAGES = { about: "About", shipping: "Shipping & COD", returns: "Returns & Exchange", favourites: "Favourites" };
 
 const COLOR = /^#[0-9a-f]{6}$/i;
@@ -46,7 +45,8 @@ export function safeImageUrl(value) {
 export function safeDestination(value) {
   const v = String(value || "").trim();
   if (v === "home" || v === "apply-coupon") return v;
-  if (/^collection:(Necklaces|Earrings|Rings|Bracelets|Sets|Anklets)$/.test(v)) return v;
+  // Any category key (the database checks that the category exists when the campaign is saved).
+  if (/^collection:[A-Za-z0-9_-]{1,40}$/.test(v)) return v;
   if (/^product:[a-zA-Z0-9_-]{1,128}$/.test(v)) return v;
   if (/^page:(about|shipping|returns|favourites)$/.test(v)) return v;
   if (v.length <= 205 && PATH_DEST.test(v) && !v.startsWith("path://")) return v;

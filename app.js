@@ -1,13 +1,19 @@
 import {
+  CATEGORY_CACHE_KEY,
+  CATEGORY_SLUG,
+  DEFAULT_CATEGORIES,
   DEFAULT_SETTINGS,
   OperationType,
   PASSWORD_MAX_LENGTH,
   checkPasswordPolicy,
+  clearAdminPreviewCookie,
   createEmailAccount,
   escapeHtml,
   friendlyAuthError,
   formatDateTime,
   formatInr,
+  getSiteAvailability,
+  isAdminSession,
   logDbError,
   getPushSubscriptionId,
   linkPushToAccount,
@@ -25,18 +31,32 @@ import {
   sanitizeName,
   sanitizePromoCode,
   sendResetEmail,
+  setAdminPreviewCookie,
   signInWithEmail,
   signInWithGithub,
   signInWithGoogle,
   supabase,
   syncUserProfile,
   unwrap,
+  updateDisplayName,
   updatePassword
 } from "./supabase-client.js";
+import { applyStoreColors } from "./store-colors.js";
+import {
+  ADDRESS_FIELDS,
+  attachPincodeLookup,
+  fillAddressForm,
+  generateUPILink,
+  productPhotos,
+  readAddressForm,
+  stars,
+  UPI_ID
+} from "./account-common.js";
 
 // The catalogue is only ever what the database returns: no demo/fallback products are shown.
 let products = [];
 let catalogState = "loading"; // "loading" | "ready" | "error"
+let cartSyncDone = Promise.resolve(); // the latest load of the bag saved in the account
 let storeSettings = { ...DEFAULT_SETTINGS };
 let currentUser = null;
 // Web push (OneSignal) for order status updates. See "Order status pushes" further down.
@@ -53,6 +73,13 @@ let termsAccepted = false;
 let pendingVerificationEmail = "";
 let openProductId = null;
 let activeCategory = "All";
+// Categories chosen in the admin console: { slug, name, description, image, sortOrder, visible }.
+// Until the database answers, the list remembered from the last visit (or the starting six) is used.
+let categories = readCachedCategories();
+// Sort and filters under the products heading (the search box and the category menu are kept apart).
+const filters = { minPrice: null, maxPrice: null, rating: 0, inStock: false, onSale: false, sort: "featured" };
+const SORTS = ["featured", "newest", "price-asc", "price-desc", "discount", "rating"];
+const RATINGS = [0, 3, 4, 4.5];
 let linkedProductOpened = false;
 const promoQueue = [];   // shop events waiting for promotions.js to load
 let promoModule = null;  // promotions.js, once loaded
@@ -90,7 +117,6 @@ const authPane = document.getElementById("authPane");
 const signedInPanel = document.getElementById("signedInPanel");
 const profileButton = document.getElementById("profileButton");
 const openAdminConsoleLink = document.getElementById("openAdminConsoleLink");
-const myOrdersList = document.getElementById("myOrdersList");
 const verifyPanel = document.getElementById("verifyPanel");
 const accountNotice = document.getElementById("accountNotice");
 const emailAuthForm = document.getElementById("emailAuthForm");
@@ -145,22 +171,7 @@ function updateAccountButton() {
 // ---------- UPI payment ----------
 // The store's UPI account (from its PhonePe QR code, upi-qr.jpg). The payment happens in the customer's
 // UPI app; the store checks it has arrived before confirming the order.
-const UPI_ID = "7666493759-ldae@ibl";
-const UPI_PAYEE = "BHAVNA ANIL SARILE";
 const upiPayDialog = document.getElementById("upiPayDialog");
-
-/** A upi://pay link that opens the customer's UPI app with the amount and order number filled in. */
-function generateUPILink(amount, orderId) {
-  const params = new URLSearchParams({
-    pa: UPI_ID,
-    pn: UPI_PAYEE,
-    am: Number(amount).toFixed(2),
-    cu: "INR",
-    tr: orderId,
-    tn: `Order ${orderId}`
-  });
-  return `upi://pay?${params.toString().replace(/\+/g, "%20")}`;
-}
 
 function openUpiPay(orderNumber, amount) {
   const total = formatInr(amount);
@@ -250,19 +261,28 @@ async function loadStorefrontCatalog() {
     catalogFromDatabase = false;
     catalogState = "error";
   }
+  renderCategoryUi();
   renderProducts();
   renderFavourites();
+  accountLinks.catalogSettled();
 }
 
 async function loadStoreSettings() {
   try {
     const row = unwrap(await supabase.from("settings").select("*").eq("id", "store").maybeSingle());
+    // Colours chosen in the admin console (null = the standard look).
+    applyStoreColors(row?.storeColors ?? null);
     if (row) {
       storeSettings = { ...DEFAULT_SETTINGS, ...row };
       const banner = document.getElementById("topNoteBanner");
       if (banner && storeSettings.announcementText) {
         banner.textContent = storeSettings.announcementText;
       }
+      // Remembered so the other pages' header (site-chrome.js) shows the same announcement.
+      try {
+        if (storeSettings.announcementText) localStorage.setItem("ss-announcement", storeSettings.announcementText);
+        else localStorage.removeItem("ss-announcement");
+      } catch { /* private mode */ }
     }
   } catch (error) {
     console.warn("Using default store settings:", error);
@@ -272,48 +292,6 @@ async function loadStoreSettings() {
   if (catalogState === "ready") {
     renderProducts();
     if (currentPage() === "favourites") renderFavourites();
-  }
-}
-
-async function loadMyOrders() {
-  if (!currentUser) return;
-  myOrdersList.innerHTML = `<div class="cart-empty">Loading your orders...</div>`;
-  try {
-    const orders = unwrap(await supabase
-      .from("orders")
-      .select("*")
-      .eq("userId", currentUser.uid)
-      .order("createdAt", { ascending: false })
-      .limit(25));
-
-    if (!orders.length) {
-      myOrdersList.innerHTML = `<div class="cart-empty">No orders placed yet.</div>`;
-      return;
-    }
-
-    myOrdersList.innerHTML = orders.map(order => `
-      <div class="my-order-card">
-        <div class="my-order-head">
-          <span>${escapeHtml(order.orderNumber)}</span>
-          <span>${escapeHtml(formatInr(order.total))} · ${escapeHtml(order.status)}</span>
-        </div>
-        <div class="my-order-meta">
-          ${escapeHtml(order.itemsSummary)}<br>
-          ${Number(order.deliveryCharge) > 0 ? `Includes ${escapeHtml(formatInr(order.deliveryCharge))} delivery<br>` : ""}
-          ${Number(order.discount) > 0 ? `<span class="my-order-saving">Saved ${escapeHtml(formatInr(order.discount))} with ${escapeHtml(order.promoCode)}</span><br>` : ""}
-          ${escapeHtml(formatDateTime(order.createdAt))} · ${escapeHtml(order.customerCity)} · ${escapeHtml(order.paymentMethod || "Cash on Delivery")}
-        </div>
-        ${order.status === "placed" && order.paymentMethod === "UPI"
-          ? `<button class="my-order-pay" type="button" data-pay-order="${escapeHtml(order.orderNumber)}" data-pay-amount="${escapeHtml(String(order.total))}">UPI payment details</button>`
-          : ""}
-        ${order.status === "placed"
-          ? `<button class="my-order-cancel" type="button" data-cancel-order="${escapeHtml(order.id)}">Cancel order</button>`
-          : ""}
-      </div>
-    `).join("");
-  } catch (error) {
-    myOrdersList.innerHTML = `<div class="cart-empty">Could not load your orders.</div>`;
-    logDbError(error, OperationType.LIST, "orders");
   }
 }
 
@@ -460,12 +438,8 @@ async function openAccountDialog() {
       : "Signed in to your ShinningStones account.";
     document.getElementById("signedInMessage").textContent = `Signed in as ${currentUser.email}.`;
     document.getElementById("inactiveNotice").hidden = !isAccountInactive();
-    document.getElementById("changePasswordBtn").hidden =
-      !(currentUser.providerData || []).some(p => p.providerId === "password");
     openAdminConsoleLink.hidden = !currentIsAdmin;
-    if (addressForm.hidden) renderSavedAddress();
     if (!accountDialog.open) accountDialog.showModal();
-    await loadMyOrders();
   } else {
     accountTitle.textContent = "Your account";
     accountSubtitle.textContent = "Sign in to track your orders, use promo codes and write reviews. You can also check out as a guest.";
@@ -856,9 +830,335 @@ function productCardHtml(product, { inFavourites = false } = {}) {
       </article>`;
 }
 
+// ---------- Categories (chosen in the admin console) ----------
+
+/** The menu list remembered from the last visit, or the six the shop started with. */
+function readCachedCategories() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CATEGORY_CACHE_KEY) || "null");
+    if (Array.isArray(saved)) {
+      return saved
+        .filter(c => c && CATEGORY_SLUG.test(c.slug) && typeof c.name === "string" && c.name.trim())
+        .slice(0, 60)
+        .map((c, i) => ({
+          slug: c.slug,
+          name: c.name.slice(0, 40),
+          description: typeof c.description === "string" ? c.description.slice(0, 160) : "",
+          image: typeof c.image === "string" ? c.image.slice(0, 500) : "",
+          sortOrder: i,
+          visible: true
+        }));
+    }
+  } catch { /* storage unavailable or damaged */ }
+  return DEFAULT_CATEGORIES.map(c => ({ ...c }));
+}
+
+async function loadCategories() {
+  try {
+    const rows = unwrap(await supabase.from("categories")
+      .select("slug,name,description,image,sortOrder,visible")
+      .order("sortOrder").order("name"));
+    categories = rows.filter(c => CATEGORY_SLUG.test(c.slug));
+    try {
+      // Remembered for the next visit and for the other pages' menu (site-chrome.js).
+      localStorage.setItem(CATEGORY_CACHE_KEY, JSON.stringify(categories
+        .filter(c => c.visible)
+        .map(({ slug, name, description, image }) => ({ slug, name, description, image }))));
+    } catch { /* private mode */ }
+  } catch (error) {
+    console.warn("Using the remembered categories:", error);
+  }
+  // A link to a category that doesn't exist shows everything instead. (If the database couldn't answer,
+  // the remembered list decides.)
+  if (activeCategory !== "All" && !findCategory(activeCategory)) {
+    activeCategory = "All";
+    syncShopUrl();
+  }
+  renderCategoryUi();
+  updateFeaturedHeading();
+  renderProducts();
+}
+
+function findCategory(slug) {
+  return categories.find(c => c.slug === slug) || null;
+}
+
+/** What customers see for a product's category ("Jewellery sets" for Sets). */
+function categoryLabel(slug) {
+  return findCategory(slug)?.name || String(slug || "");
+}
+
+/** The categories in the menu, plus a hidden one while it's open (it was reached by a link). */
+function menuCategories() {
+  const list = categories.filter(c => c.visible);
+  const open = findCategory(activeCategory);
+  if (open && !open.visible) list.push(open);
+  return list;
+}
+
+function categoryImage(category) {
+  return resolveProductImageUrl(category.image)
+    || resolveProductImageUrl(products.find(p => p.category === category.slug)?.image)
+    || "";
+}
+
+let categoryNavHtml = "";
+let categoryGridHtml = "";
+
+/** Draws the header menu, the home page cards and the filter list from the current categories. */
+function renderCategoryUi() {
+  const list = menuCategories();
+
+  // Only rebuilt when the list itself changes, so the menu keeps its sideways scroll on phones.
+  const navHtml = [{ slug: "All", name: "All jewellery" }, ...list]
+    .map(c => `<button type="button" data-category="${escapeHtml(c.slug)}">${escapeHtml(c.name)}</button>`).join("");
+  if (navHtml !== categoryNavHtml) {
+    categoryNavHtml = navHtml;
+    document.querySelector(".category-nav").innerHTML = navHtml;
+  }
+
+  const cards = categories.filter(c => c.visible);
+  const gridHtml = cards.map(c => {
+    const img = categoryImage(c);
+    return `<button class="category-card" type="button" data-category="${escapeHtml(c.slug)}">
+          ${img
+            ? `<img src="${escapeHtml(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+            : `<span class="category-card-blank" aria-hidden="true">${escapeHtml(c.name.trim().charAt(0).toUpperCase())}</span>`}
+          <span class="category-card-name">${escapeHtml(c.name)}</span>
+        </button>`;
+  }).join("");
+  const gridEl = document.getElementById("categoryGrid");
+  gridEl.closest("section").hidden = !cards.length;
+  if (gridHtml !== categoryGridHtml) {
+    categoryGridHtml = gridHtml;
+    gridEl.innerHTML = gridHtml;
+  }
+
+  const select = document.getElementById("filterCategory");
+  select.innerHTML = `<option value="All">All jewellery</option>${list
+    .map(c => `<option value="${escapeHtml(c.slug)}">${escapeHtml(c.name)}</option>`).join("")}`;
+
+  markActiveCategory();
+}
+
+function markActiveCategory() {
+  document.querySelectorAll(".category-nav [data-category], #categoryGrid [data-category]").forEach(el => {
+    const on = el.dataset.category === activeCategory;
+    el.classList.toggle("active", on);
+    el.setAttribute("aria-pressed", String(on));
+  });
+  const select = document.getElementById("filterCategory");
+  select.value = [...select.options].some(o => o.value === activeCategory) ? activeCategory : "All";
+}
+
+const DEFAULT_FEATURED_SUBTITLE = document.getElementById("featuredSubtitle").textContent;
+
+function updateFeaturedHeading() {
+  const category = findCategory(activeCategory);
+  document.getElementById("featuredTitle").textContent = activeCategory === "All"
+    ? "Today’s jewellery picks"
+    : `${categoryLabel(activeCategory)} for you`;
+  document.getElementById("featuredSubtitle").textContent = category?.description || DEFAULT_FEATURED_SUBTITLE;
+}
+
+// ---------- Search, filters and sorting ----------
+
+const discountOf = p => (Number(p.oldPrice) > Number(p.price) ? 1 - Number(p.price) / Number(p.oldPrice) : 0);
+const ratingOf = p => Number.parseFloat(p.rating) || 0;
+
+const SORTERS = {
+  newest: (a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")),
+  "price-asc": (a, b) => Number(a.price) - Number(b.price),
+  "price-desc": (a, b) => Number(b.price) - Number(a.price),
+  discount: (a, b) => discountOf(b) - discountOf(a),
+  rating: (a, b) => ratingOf(b) - ratingOf(a) || (Number(b.reviewCount) || 0) - (Number(a.reviewCount) || 0)
+};
+
+function searchWords() {
+  return searchInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+/** True when the product passes the category, the search words (all of them) and every filter. */
+function productMatches(product, words) {
+  if (activeCategory !== "All" && product.category !== activeCategory) return false;
+  const price = Number(product.price);
+  if (filters.minPrice !== null && price < filters.minPrice) return false;
+  if (filters.maxPrice !== null && price > filters.maxPrice) return false;
+  if (filters.inStock && Number(product.stock ?? 10) <= 0) return false;
+  if (filters.onSale && !(Number(product.oldPrice) > price)) return false;
+  if (filters.rating && ratingOf(product) < filters.rating) return false;
+  if (words.length) {
+    const text = [product.name, categoryLabel(product.category), product.category, product.badge, product.description]
+      .filter(Boolean).join(" ").toLowerCase();
+    if (!words.every(word => text.includes(word))) return false;
+  }
+  return true;
+}
+
+/** How many of the panel's filters are in use (for the badge on the Filters button). */
+function panelFilterCount() {
+  return (filters.minPrice !== null || filters.maxPrice !== null ? 1 : 0)
+    + (filters.rating ? 1 : 0) + (filters.inStock ? 1 : 0) + (filters.onSale ? 1 : 0);
+}
+
+const rupees = n => `₹${Number(n).toLocaleString("en-IN")}`;
+
+function priceRangeLabel(min, max) {
+  if (min !== null && max !== null) return `${rupees(min)} – ${rupees(max)}`;
+  if (min !== null) return `${rupees(min)} and above`;
+  return `Up to ${rupees(max)}`;
+}
+
+/** Everything narrowing the products, as removable chips: [key, label]. */
+function activeFilterChips() {
+  const chips = [];
+  const query = searchInput.value.trim();
+  if (query) chips.push(["q", `“${query}”`]);
+  if (activeCategory !== "All") chips.push(["category", categoryLabel(activeCategory)]);
+  if (filters.minPrice !== null || filters.maxPrice !== null) chips.push(["price", priceRangeLabel(filters.minPrice, filters.maxPrice)]);
+  if (filters.rating) chips.push(["rating", `${filters.rating} ★ and up`]);
+  if (filters.inStock) chips.push(["stock", "In stock"]);
+  if (filters.onSale) chips.push(["sale", "On sale"]);
+  return chips;
+}
+
+// Round amounts the price bands are cut at.
+const PRICE_STEPS = [50, 100, 150, 200, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 5000, 7500, 10000, 20000, 50000, 100000];
+
+/** Three price bands that split the catalogue roughly in thirds, cut at round amounts,
+ *  e.g. Up to ₹200 · ₹200 – ₹300 · ₹300 and above. */
+function pricePresets() {
+  const prices = products.map(p => Number(p.price)).filter(n => n > 0).sort((a, b) => a - b);
+  if (prices.length < 4) return [];
+  const lowest = prices[0];
+  const highest = prices[prices.length - 1];
+  const steps = PRICE_STEPS.filter(n => n > lowest && n < highest);
+  const nearestStep = n => steps.reduce((best, step) => (Math.abs(step - n) < Math.abs(best - n) ? step : best), steps[0]);
+  if (!steps.length) return [];
+  const cuts = [...new Set([prices[Math.floor(prices.length / 3)], prices[Math.floor((prices.length * 2) / 3)]].map(nearestStep))];
+  // When most prices bunch together both cuts land on the same step; the next step up makes the third band.
+  if (cuts.length === 1) {
+    const next = steps.find(n => n > cuts[0]);
+    if (next) cuts.push(next);
+  }
+  const bounds = [null, ...cuts, null];
+  return bounds.slice(0, -1).map((min, i) => ({ min, max: bounds[i + 1] }));
+}
+
+function renderPricePresets() {
+  const box = document.getElementById("pricePresets");
+  box.innerHTML = pricePresets().map(({ min, max }) => {
+    const on = filters.minPrice === min && filters.maxPrice === max;
+    return `<button type="button" class="price-preset${on ? " active" : ""}" aria-pressed="${on}"
+      data-price-min="${min ?? ""}" data-price-max="${max ?? ""}">${escapeHtml(priceRangeLabel(min, max))}</button>`;
+  }).join("");
+}
+
+/** Puts the filter values into the panel's fields (after a link, a chip removed, or Clear all). */
+function syncFilterInputs() {
+  document.getElementById("filterMinPrice").value = filters.minPrice ?? "";
+  document.getElementById("filterMaxPrice").value = filters.maxPrice ?? "";
+  document.getElementById("filterRating").value = String(filters.rating);
+  document.getElementById("filterInStock").checked = filters.inStock;
+  document.getElementById("filterOnSale").checked = filters.onSale;
+  document.getElementById("sortSelect").value = filters.sort;
+}
+
+function renderFilterSummary() {
+  const count = panelFilterCount();
+  const badge = document.getElementById("filterCount");
+  badge.hidden = !count;
+  badge.textContent = String(count);
+  document.getElementById("filterToggle").setAttribute("aria-label", count ? `Filters, ${count} in use` : "Filters");
+
+  const chips = activeFilterChips();
+  document.getElementById("activeFilters").innerHTML = chips.map(([key, label]) =>
+    `<button type="button" class="filter-chip" data-remove-filter="${key}" aria-label="Remove filter: ${escapeHtml(label)}">
+      ${escapeHtml(label)}<span aria-hidden="true">×</span></button>`).join("")
+    + (chips.length > 1 ? `<button type="button" class="text-link filter-clear" data-clear-filters>Clear all</button>` : "");
+  renderPricePresets();
+}
+
+const FILTER_PARAMS = ["q", "category", "min", "max", "rating", "stock", "sale", "sort"];
+
+/** Keeps the address bar in step, so a filtered list can be bookmarked or shared. Other parameters stay. */
+function syncShopUrl() {
+  const url = new URL(window.location.href);
+  for (const key of FILTER_PARAMS) url.searchParams.delete(key);
+  const query = searchInput.value.trim();
+  if (query) url.searchParams.set("q", query.slice(0, 100));
+  if (activeCategory !== "All") url.searchParams.set("category", activeCategory);
+  if (filters.minPrice !== null) url.searchParams.set("min", String(filters.minPrice));
+  if (filters.maxPrice !== null) url.searchParams.set("max", String(filters.maxPrice));
+  if (filters.rating) url.searchParams.set("rating", String(filters.rating));
+  if (filters.inStock) url.searchParams.set("stock", "1");
+  if (filters.onSale) url.searchParams.set("sale", "1");
+  if (filters.sort !== "featured") url.searchParams.set("sort", filters.sort);
+  const next = `${url.pathname}${url.search}${url.hash}`;
+  if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+    history.replaceState(history.state, "", next);
+  }
+}
+
+/** A whole number of rupees from a field or a link, or null for "no limit". */
+function readPrice(value) {
+  if (value === null || value === undefined || String(value).trim() === "") return null;
+  const n = Math.floor(Number(value));
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 1000000) : null;
+}
+
+function setPriceRange(min, max) {
+  // A range typed the wrong way round still means what the customer meant.
+  if (min !== null && max !== null && min > max) [min, max] = [max, min];
+  filters.minPrice = min;
+  filters.maxPrice = max;
+}
+
+/** Reads ?min=&max=&rating=&stock=&sale=&sort= from a shop link. */
+function readFiltersFromParams(search) {
+  setPriceRange(readPrice(search.get("min")), readPrice(search.get("max")));
+  const rating = Number(search.get("rating"));
+  filters.rating = RATINGS.includes(rating) ? rating : 0;
+  filters.inStock = search.get("stock") === "1";
+  filters.onSale = search.get("sale") === "1";
+  filters.sort = SORTS.includes(search.get("sort")) ? search.get("sort") : "featured";
+}
+
+/** Shows the products again with the latest filters, and remembers them in the address bar. */
+function applyFilters() {
+  showShop();
+  renderProducts();
+  syncShopUrl();
+}
+
+/** Clears the search, the category and every filter. The chosen sort order stays. */
+function clearAllFilters() {
+  searchInput.value = "";
+  setPriceRange(null, null);
+  filters.rating = 0;
+  filters.inStock = false;
+  filters.onSale = false;
+  syncFilterInputs();
+  selectCategory("All", false);
+}
+
+function removeFilter(key) {
+  if (key === "q") searchInput.value = "";
+  else if (key === "price") setPriceRange(null, null);
+  else if (key === "rating") filters.rating = 0;
+  else if (key === "stock") filters.inStock = false;
+  else if (key === "sale") filters.onSale = false;
+  if (key === "category") {
+    selectCategory("All", false);
+    return;
+  }
+  syncFilterInputs();
+  applyFilters();
+}
+
 function renderProducts() {
-  const queryText = searchInput.value.trim().toLowerCase();
   grid.setAttribute("aria-busy", String(catalogState === "loading"));
+  renderFilterSummary();
 
   if (catalogState === "loading") {
     resultsCount.hidden = true;
@@ -871,16 +1171,16 @@ function renderProducts() {
     return;
   }
 
-  const visibleProducts = products.filter(product => {
-    const categoryMatch = activeCategory === "All" || product.category === activeCategory;
-    const searchMatch = `${product.name} ${product.category}`.toLowerCase().includes(queryText);
-    return categoryMatch && searchMatch;
-  });
+  const words = searchWords();
+  const matching = products.filter(product => productMatches(product, words));
+  const visibleProducts = SORTERS[filters.sort] ? matching.slice().sort(SORTERS[filters.sort]) : matching;
+  const narrowed = activeFilterChips().length > 0;
 
-  resultsCount.hidden = !queryText;
-  if (queryText) {
+  resultsCount.hidden = !narrowed || !products.length;
+  if (narrowed) {
     const n = visibleProducts.length;
-    resultsCount.textContent = `${n} product${n === 1 ? "" : "s"} found for “${searchInput.value.trim()}”`;
+    const query = searchInput.value.trim();
+    resultsCount.textContent = `${n} product${n === 1 ? "" : "s"}${query ? ` found for “${query}”` : ""}`;
   }
 
   if (!products.length) {
@@ -889,7 +1189,13 @@ function renderProducts() {
   }
 
   if (!visibleProducts.length) {
-    grid.innerHTML = '<div class="empty-state">No finds just yet. Try another search or browse all categories.</div>';
+    const onlyCategory = activeCategory !== "All" && !words.length && !panelFilterCount();
+    grid.innerHTML = `<div class="empty-state">
+      <p>${onlyCategory
+        ? "New pieces for this collection are on their way. Have a look at the rest of the shop."
+        : "No finds just yet. Try another search, or loosen the filters."}</p>
+      <button class="primary-btn" type="button" data-clear-filters>${onlyCategory ? "Show all jewellery" : "Clear filters"}</button>
+    </div>`;
     return;
   }
 
@@ -1021,20 +1327,20 @@ window.addEventListener("hashchange", showRoute);
 
 function selectCategory(category, scroll = true) {
   showShop();
-  activeCategory = category;
-  document.querySelectorAll(".category-nav button").forEach(button => {
-    button.classList.toggle("active", button.dataset.category === category);
-  });
+  activeCategory = category === "All" || CATEGORY_SLUG.test(category) ? category : "All";
+  // A hidden category reached by a link gets a menu button while it's open; otherwise only the marks move.
+  renderCategoryUi();
+  updateFeaturedHeading();
   renderProducts();
-  document.getElementById("featuredTitle").textContent = category === "All" ? "Today’s jewellery picks" : `${category} for you`;
+  syncShopUrl();
   if (scroll) scrollToProducts();
   promoSignal("route");
 }
 
-/** Shows every product again: clears the search text and the selected category. */
+/** Shows every product again: clears the search text, the selected category and the filters. */
 function showAllProducts() {
-  searchInput.value = "";
-  selectCategory("All");
+  clearAllFilters();
+  scrollToProducts();
 }
 
 document.querySelector(".category-nav").addEventListener("click", event => {
@@ -1053,12 +1359,114 @@ document.querySelectorAll("[data-show-all]").forEach(button => {
   button.addEventListener("click", showAllProducts);
 });
 
+// ---------- Sort and filter controls ----------
+
+const filterToggle = document.getElementById("filterToggle");
+const filterPanel = document.getElementById("filterPanel");
+
+function setFilterPanelOpen(open) {
+  filterPanel.hidden = !open;
+  filterToggle.setAttribute("aria-expanded", String(open));
+  filterToggle.classList.toggle("active", open);
+}
+
+filterToggle.addEventListener("click", () => setFilterPanelOpen(filterPanel.hidden));
+
+// "Show results": the filters already apply as they change; this closes the panel and shows the products.
+filterPanel.addEventListener("submit", event => {
+  event.preventDefault();
+  setFilterPanelOpen(false);
+  scrollToProducts();
+});
+
+filterPanel.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    setFilterPanelOpen(false);
+    filterToggle.focus();
+  }
+});
+
+document.getElementById("sortSelect").addEventListener("change", event => {
+  filters.sort = SORTS.includes(event.target.value) ? event.target.value : "featured";
+  applyFilters();
+});
+
+document.getElementById("filterCategory").addEventListener("change", event => {
+  selectCategory(event.target.value, false);
+});
+
+document.getElementById("filterRating").addEventListener("change", event => {
+  const rating = Number(event.target.value);
+  filters.rating = RATINGS.includes(rating) ? rating : 0;
+  applyFilters();
+});
+
+document.getElementById("filterInStock").addEventListener("change", event => {
+  filters.inStock = event.target.checked;
+  applyFilters();
+});
+
+document.getElementById("filterOnSale").addEventListener("change", event => {
+  filters.onSale = event.target.checked;
+  applyFilters();
+});
+
+// Prices apply once the customer pauses typing; a range typed the wrong way round is swapped when they leave the box.
+let priceTimer;
+for (const id of ["filterMinPrice", "filterMaxPrice"]) {
+  const input = document.getElementById(id);
+  input.addEventListener("input", () => {
+    clearTimeout(priceTimer);
+    priceTimer = setTimeout(() => {
+      filters.minPrice = readPrice(document.getElementById("filterMinPrice").value);
+      filters.maxPrice = readPrice(document.getElementById("filterMaxPrice").value);
+      applyFilters();
+    }, 350);
+  });
+  input.addEventListener("change", () => {
+    clearTimeout(priceTimer);
+    setPriceRange(readPrice(document.getElementById("filterMinPrice").value), readPrice(document.getElementById("filterMaxPrice").value));
+    syncFilterInputs();
+    applyFilters();
+  });
+}
+
+document.getElementById("pricePresets").addEventListener("click", event => {
+  const button = event.target.closest("[data-price-min]");
+  if (!button) return;
+  const min = readPrice(button.dataset.priceMin);
+  const max = readPrice(button.dataset.priceMax);
+  // Pressing the band that's already chosen turns it off.
+  if (filters.minPrice === min && filters.maxPrice === max) setPriceRange(null, null);
+  else setPriceRange(min, max);
+  syncFilterInputs();
+  applyFilters();
+});
+
+document.getElementById("featured").addEventListener("click", event => {
+  if (event.target.closest("[data-clear-filters]")) {
+    clearAllFilters();
+    return;
+  }
+  const chip = event.target.closest("[data-remove-filter]");
+  if (chip) removeFilter(chip.dataset.removeFilter);
+});
+
 searchInput.addEventListener("input", () => {
   showShop();
   renderProducts();
+  syncShopUrl();
   // Bring the results into view once the visitor pauses typing.
   clearTimeout(searchScrollTimer);
   if (searchInput.value.trim()) searchScrollTimer = setTimeout(() => scrollToProducts(), 350);
+});
+
+// The header search is a form (so it works from every page); on the shop it filters as you type instead.
+searchInput.form?.addEventListener("submit", event => {
+  event.preventDefault();
+  showShop();
+  renderProducts();
+  scrollToProducts();
 });
 
 function handleProductGridClick(event) {
@@ -1285,172 +1693,14 @@ document.getElementById("verifySignOutBtn").addEventListener("click", async () =
   accountDialog.close();
 });
 
-document.getElementById("changePasswordBtn").addEventListener("click", async () => {
-  if (!currentUser?.email) return;
-  try {
-    await sendResetEmail(currentUser.email);
-    showToast(`We've emailed a link to ${currentUser.email} to change your password`);
-  } catch (error) {
-    showToast(friendlyAuthError(error), true);
-  }
-});
-
-// ---------- PIN code lookup: shows the detected area under a PIN code box ----------
-
-const pincodeCache = new Map();
-
-/** Looks up a PIN code with India Post. Returns { found, district, state, areas } or null if the lookup failed. */
-async function lookupPincode(pincode, signal) {
-  if (pincodeCache.has(pincode)) return pincodeCache.get(pincode);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
-  signal?.addEventListener("abort", () => controller.abort(), { once: true });
-  try {
-    const response = await fetch(`https://api.postalpincode.in/pincode/${pincode}`, { signal: controller.signal });
-    if (!response.ok) return null;
-    const [data] = await response.json();
-    const offices = Array.isArray(data?.PostOffice) ? data.PostOffice : [];
-    const clean = v => String(v ?? "").replace(/[\u0000-\u001F<>]/g, "").trim().slice(0, 60);
-    let result = { found: false };
-    if (data?.Status === "Success" && offices.length) {
-      const sorted = [...offices].sort((a, b) => (b.DeliveryStatus === "Delivery") - (a.DeliveryStatus === "Delivery"));
-      result = {
-        found: true,
-        district: clean(sorted[0].District),
-        state: clean(sorted[0].State),
-        areas: [...new Set(sorted.map(o => clean(o.Name)).filter(Boolean))]
-      };
-    }
-    pincodeCache.set(pincode, result);
-    return result;
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-/**
- * Wires up a form's PIN code box: digits only, shows the detected area underneath,
- * and fills City/State (never overwriting what the customer typed themselves).
- */
-function attachPincodeLookup(form) {
-  const input = form.elements.pincode;
-  const status = form.querySelector(".pincode-status");
-  const autoFilled = { city: "", state: "" };
-  let timer;
-  let request;
-
-  function show(kind, text, detail = "") {
-    status.hidden = !text;
-    status.className = `pincode-status ${kind}`;
-    status.replaceChildren();
-    if (!text) return;
-    const main = document.createElement("strong");
-    main.textContent = text;
-    status.append(main);
-    if (detail) {
-      const sub = document.createElement("span");
-      sub.textContent = detail;
-      status.append(sub);
-    }
-  }
-
-  function autoFill(field, value) {
-    const target = form.elements[field];
-    if (!value) return;
-    if (!target.value.trim() || target.value.trim() === autoFilled[field]) {
-      target.value = value;
-      autoFilled[field] = value;
-    }
-  }
-
-  async function check() {
-    const pincode = input.value;
-    request?.abort();
-    if (pincode.length < 6) {
-      show("", "");
-      return;
-    }
-    if (!/^[1-9]\d{5}$/.test(pincode)) {
-      show("error", "This doesn't look like a valid PIN code.");
-      return;
-    }
-    show("loading", "Finding your area…");
-    request = new AbortController();
-    const result = await lookupPincode(pincode, request.signal);
-    if (input.value !== pincode) return; // the customer kept typing
-    if (!result) {
-      show("muted", "We couldn't check this PIN code right now.", "You can still continue.");
-    } else if (!result.found) {
-      show("error", "We couldn't find this PIN code.", "Please check the number, or enter your city and state below.");
-    } else {
-      const areas = result.areas.slice(0, 4).join(", ") + (result.areas.length > 4 ? ` +${result.areas.length - 4} more` : "");
-      show("found", `📍 ${result.district}, ${result.state}`, areas ? `Areas: ${areas}` : "");
-      autoFill("city", result.district);
-      autoFill("state", result.state);
-    }
-  }
-
-  input.addEventListener("input", () => {
-    const digits = input.value.replace(/\D/g, "").slice(0, 6);
-    if (digits !== input.value) input.value = digits;
-    clearTimeout(timer);
-    timer = setTimeout(check, 250);
-  });
-
-  form.addEventListener("reset", () => {
-    clearTimeout(timer);
-    request?.abort();
-    autoFilled.city = autoFilled.state = "";
-    show("", "");
-  });
-
-  return { check };
-}
-
+// PIN code lookup under the checkout's PIN code box (account-common.js).
 const checkoutPincode = attachPincodeLookup(checkoutForm);
 
 // ---------- Default delivery address (saved in the account, fills in checkout) ----------
 
-const addressForm = document.getElementById("addressForm");
-const addressPincode = attachPincodeLookup(addressForm);
-const ADDRESS_FIELDS = ["name", "phone", "pincode", "address", "city", "state"];
 let savedAddress = null;       // { name, phone: "+91…", address, city, state, pincode } or null
 let savedAddressUid = null;    // account the saved address was loaded for
 let checkoutPrefilled = false; // the checkout form has been filled from the saved address once
-
-/** Removes control/invisible characters and markup brackets, collapses spaces, and limits length. */
-function cleanText(value, max) {
-  return String(value ?? "")
-    .normalize("NFKC")
-    .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF<>]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, max);
-}
-
-/** Reads and checks a delivery address from a form. Returns { address } or { error }. */
-function readAddressForm(form) {
-  const get = name => form.elements[name].value;
-  const rawPhone = get("phone").replace(/\D/g, "");
-  const phone = rawPhone.length === 12 && rawPhone.startsWith("91") ? rawPhone.slice(2) : rawPhone;
-  const address = {
-    name: cleanText(get("name"), 80),
-    phone: `+91${phone}`,
-    address: cleanText(get("address"), 300),
-    city: cleanText(get("city"), 60),
-    state: cleanText(get("state"), 60),
-    pincode: get("pincode").replace(/\D/g, "")
-  };
-  if (address.name.length < 2) return { error: "Please enter the name for delivery." };
-  if (!/^[6-9]\d{9}$/.test(phone)) return { error: "Enter a valid 10-digit Indian mobile number." };
-  if (!/^[1-9]\d{5}$/.test(address.pincode)) return { error: "Enter a valid 6-digit PIN code." };
-  if (address.address.length < 10) return { error: "Please enter your full address (house number, street, area)." };
-  if (address.city.length < 2) return { error: "Please enter your city." };
-  if (address.state.length < 2) return { error: "Please enter your state." };
-  return { address };
-}
 
 /** Turns an orders check-constraint error (23514) into a message the customer can act on. */
 function orderCheckMessage(error) {
@@ -1462,12 +1712,6 @@ function orderCheckMessage(error) {
   if (text.includes("customerCity")) return "Please enter your city.";
   if (text.includes("customerState")) return "Please enter your state.";
   return "Some delivery details look incomplete. Please check them and try again.";
-}
-
-function fillAddressForm(form, address) {
-  for (const field of ADDRESS_FIELDS) {
-    form.elements[field].value = field === "phone" ? String(address[field] || "").replace(/^\+91/, "") : address[field] || "";
-  }
 }
 
 function sameAddress(a, b) {
@@ -1493,79 +1737,6 @@ async function saveDefaultAddress(address) {
   unwrap(await supabase.from("saved_addresses").upsert({ uid, ...address }));
   if (currentUser?.uid === uid) savedAddress = { ...address };
 }
-
-/** Shows the saved address (or "none yet") in the account panel. */
-function renderSavedAddress() {
-  const card = document.getElementById("addressCard");
-  document.getElementById("addressEmpty").hidden = Boolean(savedAddress);
-  card.hidden = !savedAddress;
-  document.getElementById("removeAddressBtn").hidden = !savedAddress;
-  document.getElementById("editAddressBtn").textContent = savedAddress ? "Edit address" : "Add address";
-  card.replaceChildren();
-  if (!savedAddress) return;
-  const a = savedAddress;
-  const phone = a.phone.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2");
-  for (const [text, strong] of [[a.name, true], [a.address], [`${a.city}, ${a.state} – ${a.pincode}`], [phone]]) {
-    const line = document.createElement(strong ? "strong" : "span");
-    line.textContent = text;
-    card.append(line);
-  }
-}
-
-function showAddressForm(show) {
-  document.getElementById("addressView").hidden = show;
-  addressForm.hidden = !show;
-  document.getElementById("addressError").textContent = "";
-  if (!show) return;
-  addressForm.reset();
-  if (savedAddress) fillAddressForm(addressForm, savedAddress);
-  else addressForm.elements.name.value = currentProfile?.name || currentUser?.displayName || "";
-  addressPincode.check();
-  addressForm.elements[savedAddress ? "address" : "phone"].focus();
-}
-
-document.getElementById("editAddressBtn").addEventListener("click", () => showAddressForm(true));
-document.getElementById("cancelAddressBtn").addEventListener("click", () => showAddressForm(false));
-
-addressForm.addEventListener("submit", async event => {
-  event.preventDefault();
-  const errorEl = document.getElementById("addressError");
-  errorEl.textContent = "";
-  const { address, error } = readAddressForm(addressForm);
-  if (error) {
-    errorEl.textContent = error;
-    return;
-  }
-  const button = document.getElementById("saveAddressBtn");
-  button.disabled = true;
-  try {
-    await saveDefaultAddress(address);
-    showAddressForm(false);
-    renderSavedAddress();
-    resetCheckoutPrefill();
-    showToast("Default address saved");
-  } catch (err) {
-    errorEl.textContent = "Could not save your address. Please try again.";
-    logDbError(err, OperationType.WRITE, "saved_addresses");
-  } finally {
-    button.disabled = false;
-  }
-});
-
-document.getElementById("removeAddressBtn").addEventListener("click", async () => {
-  if (!savedAddress || !currentUser) return;
-  if (!confirm("Remove your default delivery address?")) return;
-  try {
-    unwrap(await supabase.from("saved_addresses").delete().eq("uid", currentUser.uid));
-    savedAddress = null;
-    renderSavedAddress();
-    updateSaveAddressOption();
-    showToast("Default address removed");
-  } catch (err) {
-    showToast("Could not remove your address. Please try again.", true);
-    logDbError(err, OperationType.DELETE, "saved_addresses");
-  }
-});
 
 /** The checkout checkbox: "Save as default" when there's none yet, "Update default" when there is one. */
 function updateSaveAddressOption() {
@@ -1802,28 +1973,10 @@ accountDialog.addEventListener("click", event => {
   if (event.target === accountDialog) accountDialog.close();
 });
 
-myOrdersList.addEventListener("click", async event => {
-  const payBtn = event.target.closest("[data-pay-order]");
-  if (payBtn) {
-    openUpiPay(payBtn.dataset.payOrder, Number(payBtn.dataset.payAmount));
-    return;
-  }
-  const btn = event.target.closest("[data-cancel-order]");
-  if (!btn) return;
-  const orderId = btn.dataset.cancelOrder;
-  btn.disabled = true;
-  try {
-    unwrap(await supabase.from("orders").update({ status: "cancelled" }).eq("id", orderId));
-    showToast("Order cancelled");
-    // Cancellation email to the customer and a note to the store. Not blocking.
-    notifyOrder(orderId).catch(() => {});
-    await loadMyOrders();
-  } catch (error) {
-    btn.disabled = false;
-    showToast("This order can no longer be cancelled.", true);
-    logDbError(error, OperationType.UPDATE, `orders/${orderId}`);
-  }
-});
+// The Settings / Menu tiles are links to those pages: close the dialog as the link navigates.
+for (const id of ["openSettingsBtn", "openMenuBtn"]) {
+  document.getElementById(id).addEventListener("click", () => accountDialog.close());
+}
 
 document.getElementById("signOutButton").addEventListener("click", async () => {
   try {
@@ -1867,7 +2020,7 @@ async function handleAuthUser(user) {
   currentUser = user;
   const usesPassword = (user?.providerData || []).some(p => p.providerId === "password");
   needsEmailVerification = Boolean(user && usesPassword && !user.emailVerified);
-  if (!needsEmailVerification) syncCartWithAccount(user?.uid || null);
+  if (!needsEmailVerification) cartSyncDone = syncCartWithAccount(user?.uid || null);
 
   if (!user || needsEmailVerification) {
     currentProfile = null;
@@ -1880,12 +2033,11 @@ async function handleAuthUser(user) {
       // Signed out: don't leave this account's address in the forms on a shared device.
       loadSavedAddress(null);
       checkoutForm.reset();
-      addressForm.reset();
-      showAddressForm(false);
     }
     updateAccountButton();
     syncCheckoutAuthState();
     if (needsEmailVerification || accountDialog.open) openAccountDialog();
+    accountLinks.authSettled(false);
     refreshOpenProductReviews();
     return;
   }
@@ -1895,6 +2047,9 @@ async function handleAuthUser(user) {
     const { profile, isAdmin } = await syncUserProfile(user);
     currentProfile = profile;
     currentIsAdmin = isAdmin;
+    // Administrators can keep using the shop while it's closed to customers (see setAdminPreviewCookie).
+    if (isAdmin) setAdminPreviewCookie().catch(() => {});
+    else clearAdminPreviewCookie();
   } catch (error) {
     console.error("Auth sync failed:", error);
   }
@@ -1904,6 +2059,7 @@ async function handleAuthUser(user) {
   syncCheckoutAuthState();
   if (accountDialog.open) openAccountDialog();
   refreshOpenProductReviews();
+  accountLinks.authSettled(true);
 }
 
 onAuthStateChanged(user => {
@@ -1982,16 +2138,6 @@ document.getElementById("closeNewPassword").addEventListener("click", () => {
 
 // ---------- Product details, photos and reviews ----------
 
-function productPhotos(product) {
-  const list = Array.isArray(product.images) && product.images.length ? product.images : [product.image];
-  return list.map(resolveProductImageUrl).filter(Boolean);
-}
-
-function stars(rating) {
-  const n = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
-  return "★".repeat(n) + "☆".repeat(5 - n);
-}
-
 function openProductDetail(productId) {
   const product = products.find(p => p.id === productId);
   if (!product) return;
@@ -2010,7 +2156,7 @@ function openProductDetail(productId) {
 
   document.getElementById("productDetailTitle").textContent = product.name;
   document.getElementById("productDetailSubtitle").textContent =
-    `${product.category} · ★ ${product.rating || "4.8"}${product.reviewCount ? ` from ${product.reviewCount} review${product.reviewCount === 1 ? "" : "s"}` : ""}`;
+    `${categoryLabel(product.category)} · ★ ${product.rating || "4.8"}${product.reviewCount ? ` from ${product.reviewCount} review${product.reviewCount === 1 ? "" : "s"}` : ""}`;
   const discountPct = product.oldPrice > product.price ? Math.round((1 - product.price / product.oldPrice) * 100) : 0;
   document.getElementById("productDetailPrice").innerHTML = `
     <span class="price">₹${escapeHtml(String(product.price))}</span>
@@ -2045,7 +2191,8 @@ async function loadProductReviews(product) {
     document.getElementById("reviewFormBox").innerHTML = "";
     return;
   }
-  list.innerHTML = `<div class="cart-empty">Loading reviews…</div>`;
+  list.innerHTML = `<div class="loading-state" role="status">Loading reviews…</div>`;
+  document.getElementById("reviewFormBox").innerHTML = ""; // not the previous product's form meanwhile
   try {
     const reviews = unwrap(await supabase
       .from("reviews")
@@ -2215,17 +2362,210 @@ const params = new URLSearchParams(window.location.search);
 const initialQuery = params.get("q");
 const initialCategory = params.get("category");
 if (initialQuery) {
-  searchInput.value = initialQuery;
+  searchInput.value = initialQuery.slice(0, 100);
 }
-if (initialCategory && ["All", "Necklaces", "Earrings", "Rings", "Bracelets", "Sets", "Anklets"].includes(initialCategory)) {
-  selectCategory(initialCategory, false);
+// Filters and the sort order from a shared or bookmarked link (?min=&max=&rating=&stock=&sale=&sort=).
+readFiltersFromParams(params);
+syncFilterInputs();
+if (panelFilterCount()) setFilterPanelOpen(true);
+// Any well-formed category is accepted for now; once the real list arrives, one that doesn't exist shows everything.
+// (Set directly rather than with selectCategory, which would leave a #favourites or #about page the visitor opened.)
+activeCategory = initialCategory && CATEGORY_SLUG.test(initialCategory) ? initialCategory : "All";
+renderCategoryUi();
+updateFeaturedHeading();
+renderProducts();
+
+// ---------- Links from the account pages (/settings, /orders) ----------
+//
+// Those pages don't carry the bag or the sign-in forms, so they link here:
+//   /?signin=settings|orders  signs the customer in, then takes them back to that page;
+//   /?reorder=<order id>      puts that order's items back in the bag and opens checkout;
+//   /?bag=open                opens the bag;
+//   /?account=open            opens the account window (the header's Account link on other pages).
+
+const accountLinks = (() => {
+  const RETURN_KEY = "ss-after-signin";
+  const RETURN_PAGES = { settings: "/settings", orders: "/orders" };
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  const signinTarget = RETURN_PAGES[params.get("signin")];
+  let pendingReorder = UUID.test(params.get("reorder") || "") ? params.get("reorder") : null;
+  let signedIn = false;
+  let authKnown = false;
+  let catalogKnown = false;
+  let promptedSignIn = false;
+  let openBag = params.get("bag") === "open";
+  let openAccount = params.get("account") === "open";
+
+  // Kept for the tab's session, so it survives the Google / GitHub sign-in round trip.
+  try { if (signinTarget) sessionStorage.setItem(RETURN_KEY, signinTarget); } catch { /* private mode */ }
+  if (["signin", "reorder", "bag", "account"].some(key => params.has(key))) {
+    const clean = new URL(window.location.href);
+    for (const key of ["signin", "reorder", "bag", "account"]) clean.searchParams.delete(key);
+    history.replaceState(history.state, "", clean.pathname + clean.search + clean.hash);
+  }
+
+  function returnTarget() {
+    try { return sessionStorage.getItem(RETURN_KEY); } catch { return null; }
+  }
+
+  function promptSignIn(message) {
+    if (promptedSignIn || needsEmailVerification) return;
+    promptedSignIn = true;
+    setAuthMode("signin");
+    openAccountDialog();
+    if (message) accountSubtitle.textContent = message;
+  }
+
+  async function runReorder(orderId) {
+    pendingReorder = null;
+    try {
+      await cartSyncDone; // add to the account's bag, not to one that is about to be replaced
+      const items = unwrap(await supabase.from("order_items")
+        .select('"productId",name,quantity').eq("orderId", orderId));
+      let added = 0;
+      const unavailable = [];
+      for (const item of items) {
+        const product = products.find(p => p.id === item.productId);
+        const stock = Number(product?.stock ?? 10);
+        if (!product || stock <= 0) {
+          unavailable.push(item.name);
+          continue;
+        }
+        const quantity = Math.min(item.quantity, Math.min(10, stock) - (cartItems.get(product.id) || 0));
+        if (quantity > 0) {
+          cartItems.set(product.id, (cartItems.get(product.id) || 0) + quantity);
+          added += quantity;
+        }
+      }
+      if (!items.length || (!added && unavailable.length)) {
+        showToast("Sorry, the items from this order are no longer available.", true);
+        return;
+      }
+      updateCartCount();
+      openCheckout();
+      showToast(unavailable.length
+        ? `Added to your bag. No longer available: ${unavailable.join(", ")}`
+        : added ? `${added} item${added === 1 ? "" : "s"} from your order added to your bag` : "These items are already in your bag");
+    } catch (error) {
+      showToast("Couldn't load that order. Please try again from your orders page.", true);
+      logDbError(error, OperationType.LIST, `order_items/${orderId}`);
+    }
+  }
+
+  function settle() {
+    if (openBag && catalogKnown && !pendingReorder) {
+      openBag = false;
+      openCheckout();
+    }
+    if (!authKnown) return;
+    if (openAccount) {
+      openAccount = false;
+      if (!accountDialog.open) openAccountDialog();
+    }
+    const target = returnTarget();
+    if (signedIn && target) {
+      try { sessionStorage.removeItem(RETURN_KEY); } catch { /* ignore */ }
+      window.location.assign(target);
+      return;
+    }
+    if (!signedIn && (target || pendingReorder)) {
+      promptSignIn(pendingReorder ? "Sign in to reorder from your past orders." : "Sign in to see your account.");
+      return;
+    }
+    if (signedIn && pendingReorder && catalogKnown) runReorder(pendingReorder);
+  }
+
+  // Closed without signing in: don't jump to the account page at some later sign-in.
+  accountDialog.addEventListener("close", () => {
+    if (isSignedInAndVerified()) return;
+    try { sessionStorage.removeItem(RETURN_KEY); } catch { /* ignore */ }
+  });
+
+  return {
+    authSettled(isSignedIn) {
+      authKnown = true;
+      signedIn = isSignedIn;
+      settle();
+    },
+    catalogSettled() {
+      catalogKnown = true;
+      settle();
+    }
+  };
+})();
+
+// ---------- Website availability (Live / Coming soon / Maintenance) ----------
+// On Netlify, the edge function (netlify/edge-functions/site-availability.js) already shows customers the
+// availability page instead of this one while the store is closed, and sets the ss_gate cookie. Where it isn't
+// running (local dev, other hosts), this check does the same job: the page stays hidden (index.html) until the
+// store is known to be open, or the visitor is a store administrator. New orders are refused by the database
+// while the store is closed whatever happens here, so if Supabase can't be reached the shop is simply shown.
+
+const AVAILABILITY_LABELS = { coming_soon: "Coming soon", maintenance: "Maintenance" };
+
+function gateCookie() {
+  const match = document.cookie.match(/(?:^|;\s*)ss_gate=([^;]*)/);
+  return match ? match[1] : "";
 }
+
+function revealShop() {
+  document.documentElement.classList.remove("ss-checking");
+}
+
+function showAdminPreviewBar(mode) {
+  if (document.querySelector(".ss-preview-bar")) return;
+  const bar = document.createElement("div");
+  bar.className = "ss-preview-bar";
+  bar.setAttribute("role", "status");
+  const label = document.createElement("strong");
+  label.textContent = "Admin preview";
+  const note = document.createElement("span");
+  note.textContent = `Customers currently see the ${AVAILABILITY_LABELS[mode] || "closed"} page, and new customer orders are paused.`;
+  const link = document.createElement("a");
+  link.href = "admin.html#availability";
+  link.textContent = "Manage website availability";
+  bar.append(label, note, link);
+  document.body.prepend(bar);
+}
+
+async function checkSiteAvailability() {
+  const gate = gateCookie();
+  if (gate === "live") {
+    revealShop();
+    return;
+  }
+  let state;
+  try {
+    state = await getSiteAvailability(3500);
+  } catch (error) {
+    console.warn("Couldn't check the store's availability; showing the shop:", error?.message || error);
+    revealShop();
+    return;
+  }
+  if (state.mode === "live") {
+    revealShop();
+    return;
+  }
+  if (gate === "preview" || await isAdminSession().catch(() => false)) {
+    revealShop();
+    showAdminPreviewBar(state.mode);
+    setAdminPreviewCookie().catch(() => {});
+    return;
+  }
+  try {
+    sessionStorage.setItem("ss:availability-return", window.location.href);
+  } catch { /* storage blocked: the availability page returns to "/" */ }
+  window.location.replace("availability.html");
+}
+checkSiteAvailability();
 
 updateFavouritesCount();
 showRoute();
 loadStoreSettings();
 updateCartCount(false);
 loadStorefrontCatalog();
+loadCategories();
 
 // ---------- Promotional campaigns (popups, bars, banners: promotions.js) ----------
 // Loaded only once the page has finished loading and the browser is idle, so they never slow down the
@@ -2268,7 +2608,7 @@ function openPromoDestination(dest) {
   }
   if (dest.startsWith("collection:")) {
     const category = dest.slice(11);
-    if (!["Necklaces", "Earrings", "Rings", "Bracelets", "Sets", "Anklets"].includes(category)) return false;
+    if (!findCategory(category)) return false;
     if (productDetailDialog.open) productDetailDialog.close();
     searchInput.value = "";
     selectCategory(category);

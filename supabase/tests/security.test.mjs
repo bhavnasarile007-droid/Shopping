@@ -135,6 +135,48 @@ await expectOk("anon no longer sees hidden product", () => anon(() => q(`select 
 await expectDenied("admin sets oldPrice below price", () => owner(() => q(`update public.products set "oldPrice"=1 where id='kundan-set'`)));
 await expectDenied("admin creates product with bad id", () => owner(() => q(`insert into public.products (id,sku,name,category,price,"oldPrice",image) values ('bad id!','X','Name','Rings',1,1,'i')`)));
 
+console.log("\nCategories");
+const addCategory = (slug, name, extra = "") => q(`insert into public.categories (slug, name${extra ? ", image" : ""}) values ($1, $2${extra ? ", $3" : ""})`, extra ? [slug, name, extra] : [slug, name]);
+await expectOk("anon reads the 6 starting categories", () => anon(() => q(`select slug from public.categories order by "sortOrder"`)),
+  r => r.rows.map(c => c.slug).join() === "Necklaces,Earrings,Rings,Bracelets,Sets,Anklets");
+await expectDenied("customer creates a category", () => cust(() => addCategory("Hack", "Hack")));
+await expectDenied("anon creates a category", () => anon(() => addCategory("Hack", "Hack")));
+await expectDenied("customer renames a category", () => cust(() => q(`update public.categories set name='Hacked' where slug='Rings'`)), none);
+await expectDenied("customer deletes a category", () => cust(() => q(`delete from public.categories where slug='Rings'`)), none);
+await expectOk("admin creates a category", () => owner(() => addCategory("Toe-rings", "Toe rings")), r => r.affectedRows === 1);
+await expectOk("admin creates a second category", () => owner(() => addCategory("Brooches", "Brooches", "https://images.example.com/b.jpg")), r => r.affectedRows === 1);
+await expectDenied("admin creates a category with a bad slug", () => owner(() => addCategory("toe rings!", "Toe rings 2")));
+await expectDenied("admin creates a category with a name already used (any case)", () => owner(() => addCategory("Rings2", " rings ")));
+await expectDenied("admin creates a category with an empty name", () => owner(() => addCategory("Blank", "   ")));
+await expectDenied("admin sets a javascript: category picture", () => owner(() => addCategory("Js", "Js", "javascript:alert(1)")));
+await expectDenied("admin sets an http category picture", () => owner(() => addCategory("Http", "Http", "http://images.example.com/a.jpg")));
+await expectDenied("admin puts HTML in a category name", () => owner(() => addCategory("Html", "<b>Bold</b>")));
+await expectOk("admin adds a product to the new category", () => owner(() =>
+  q(`insert into public.products (id,sku,name,category,price,"oldPrice",image) values ('toe-ring-1','TR-1','Silver toe ring','Toe-rings',99,99,'i')`)),
+  r => r.affectedRows === 1);
+await expectDenied("admin adds a product to a category that doesn't exist", () => owner(() =>
+  q(`insert into public.products (id,sku,name,category,price,"oldPrice",image) values ('watch-1','W-1','Watch','Watches',99,99,'i')`)));
+await expectDenied("a category with products can't be deleted directly", () => owner(() => q(`delete from public.categories where slug='Toe-rings'`)));
+await expectDenied("customer calls admin_delete_category", () => cust(() => q(`select public.admin_delete_category('Brooches')`)));
+await expectDenied("deleting a category with products needs somewhere to move them", () => owner(() => q(`select public.admin_delete_category('Toe-rings')`)));
+await expectDenied("products can't be moved into the category being deleted", () => owner(() => q(`select public.admin_delete_category('Toe-rings', 'Toe-rings')`)));
+await expectDenied("products can't be moved into a category that doesn't exist", () => owner(() => q(`select public.admin_delete_category('Toe-rings', 'Watches')`)));
+await expectOk("admin deletes a category, moving its products", async () => {
+  const r = await owner(() => q(`select public.admin_delete_category('Toe-rings', 'Rings') n`));
+  const p = await q(`select category from public.products where id='toe-ring-1'`);
+  const c = await q(`select count(*)::int n from public.categories where slug='Toe-rings'`);
+  return r.rows[0].n === 1 && p.rows[0].category === "Rings" && c.rows[0].n === 0;
+}, ok => ok);
+await q(`delete from public.products where id='toe-ring-1'`);
+await expectDenied("customer reorders categories", () => cust(() => q(`select public.admin_reorder_categories(array['Rings'])`)));
+await expectOk("admin reorders categories", async () => {
+  await owner(() => q(`select public.admin_reorder_categories(array['Brooches','Rings','Necklaces','Earrings','Bracelets','Sets','Anklets'])`));
+  return anon(() => q(`select slug from public.categories order by "sortOrder"`));
+}, r => r.rows.map(c => c.slug).join() === "Brooches,Rings,Necklaces,Earrings,Bracelets,Sets,Anklets");
+await expectOk("admin hides a category from the menu", () => owner(() => q(`update public.categories set visible=false where slug='Brooches'`)), r => r.affectedRows === 1);
+await expectOk("anon still reads a hidden category (its products and links still work)", () => anon(() => q(`select visible from public.categories where slug='Brooches'`)),
+  r => r.rows[0]?.visible === false);
+
 console.log("\nOrders");
 const customer = { name: "Cust Two", phone: "+919876543210", address: "12 MG Road, Indiranagar", city: "Bengaluru", state: "Karnataka", pincode: "560038" };
 let orderId;
@@ -688,6 +730,10 @@ await expectOk("same-site paths are allowed", () => owner(() => savePromo(null, 
   ...promoBase, name: "Path test", content: { ...promoBase.content, primaryLink: "path:/?category=Rings#featured" } })),
   r => Boolean(r.rows[0].id));
 await service(() => q(`delete from public.promotional_campaigns where name='Path test'`));
+await expectOk("a button can lead to a category added in the console", () => owner(() => savePromo(null, {
+  ...promoBase, name: "New category test", content: { ...promoBase.content, primaryLink: "collection:Brooches" } })),
+  r => Boolean(r.rows[0].id));
+await service(() => q(`delete from public.promotional_campaigns where name='New category test'`));
 
 await expectOk("drafts are not served to visitors", () => anon(live), l => Array.isArray(l) && l.length === 0);
 await expectOk("events for a draft are ignored", async () => {
@@ -897,6 +943,122 @@ await expectDenied("anon uploads a campaign image", () => anon(() => q(`insert i
 await expectDenied("customer deletes a campaign image", () => cust(() => q(`delete from storage.objects where name='promotions/a.jpg'`)), none);
 await expectDenied("internal helpers can't be called from the browser", () => anon(() => q(`select public.promotion_coupon($1)`, [SHARED])));
 await expectDenied("customer calls the rate limiter", () => cust(() => q(`select public.promotion_rate_ok('x', 1)`)));
+
+console.log("\nWebsite availability (live / coming soon / maintenance)");
+await service(() => q(`update public.profiles set status='active' where uid=$1`, [CUST]));
+const availability = () => anon(() => q(`select public.get_site_availability() a`)).then(r => r.rows[0].a);
+const saveAvailability = (p, base = null) => q(`select public.admin_save_site_availability($1, $2) s`, [p, base]);
+const siteRow = () => service(() => q(`select * from public.site_availability where id='site'`)).then(r => r.rows[0]);
+/** The error message a call fails with, or "allowed". */
+const errorOf = async fn => { try { await fn(); return "allowed"; } catch (e) { return e.message; } };
+const availContent = {
+  headline: "Back <script>alert(1)</script> soon", message: "Polishing things up.",
+  backgroundColor: "#102030", textColor: "#FFFFFF", accentColor: "#c9a86a",
+  social: { instagram: "https://instagram.com/shinningstones" },
+  contactEmail: "Help@Example.com", contactPhone: "+91 98765 43210",
+  subscribeEnabled: true, unknownKey: "dropped"
+};
+const smallOrder = [{ productId: "dainty-chain", quantity: 1 }];
+const availGuest = { ...customer, phone: "+919812345678", email: "avail@example.com", paymentMethod: "UPI" };
+
+await expectOk("anon: store is live by default, nothing else revealed", availability,
+  a => a.mode === "live" && Object.keys(a).sort().join() === "mode,serverTime");
+await expectDenied("anon reads the settings table", () => anon(() => q(`select * from public.site_availability`)));
+await expectOk("customer reads the settings table -> no rows", () => cust(() => q(`select * from public.site_availability`)), r => r.rows.length === 0);
+await expectOk("customer reads the audit log -> no rows", () => cust(() => q(`select * from public.site_availability_log`)), r => r.rows.length === 0);
+await expectDenied("customer updates the settings table", () => cust(() => q(`update public.site_availability set mode='maintenance'`)));
+await expectDenied("anon updates the settings table", () => anon(() => q(`update public.site_availability set mode='maintenance'`)));
+await expectDenied("admin updates the table directly (must use the function)", () => owner(() => q(`update public.site_availability set mode='maintenance'`)));
+await expectDenied("customer writes the audit log", () => cust(() => q(`insert into public.site_availability_log ("toMode") values ('live')`)));
+await expectDenied("customer switches on maintenance", () => cust(() => saveAvailability({ mode: "maintenance", content: {} })));
+await expectDenied("anon switches on maintenance", () => anon(() => saveAvailability({ mode: "maintenance", content: {} })));
+await expectDenied("unverified account switches on maintenance", () => as(UNVERIFIED, "new@example.com", () => saveAvailability({ mode: "maintenance", content: {} })));
+await expectDenied("internal helpers can't be called from the browser", () => anon(() => q(`select public.site_current_mode()`)));
+await expectDenied("admin: javascript: picture refused", () => owner(() => saveAvailability({ mode: "maintenance", content: { imageUrl: "javascript:alert(1)" } })));
+await expectDenied("admin: http (not https) social link refused", () => owner(() => saveAvailability({ mode: "maintenance", content: { social: { facebook: "http://fb.com/x" } } })));
+await expectDenied("admin: colour that isn't #rrggbb refused", () => owner(() => saveAvailability({ mode: "maintenance", content: { textColor: "red;background:url(x)" } })));
+await expectDenied("admin: unknown mode refused", () => owner(() => saveAvailability({ mode: "closed", content: {} })));
+await expectDenied("admin: reopening time in the past refused", () => owner(() => saveAvailability({ mode: "maintenance", endsAt: "2001-01-01T00:00:00Z", content: {} })));
+await expectOk("still live after the refused saves", availability, a => a.mode === "live");
+
+let custOpenOrder;
+await expectOk("customer orders while live (control)", async () => {
+  const r = await cust(() => q(`select public.place_order($1,$2) o`, [customer, smallOrder]));
+  custOpenOrder = r.rows[0].o.id; return r;
+}, r => Boolean(r.rows[0].o.id));
+
+let availSaved;
+await expectOk("admin switches on maintenance; content cleaned", async () => {
+  const r = await owner(() => saveAvailability({ mode: "maintenance", showCountdown: true,
+    reopensAt: new Date(Date.now() + 2 * 3600e3).toISOString(), content: availContent }));
+  availSaved = r.rows[0].s; return availSaved;
+}, s => s.modeNow === "maintenance" && s.content.headline === "Back scriptalert(1)/script soon"
+  && s.content.textColor === "#ffffff" && s.content.contactEmail === "help@example.com"
+  && !("unknownKey" in s.content) && s.content.social.instagram.startsWith("https://") && s.updatedBy === OWNER);
+await expectOk("anon sees maintenance + page content + countdown, but not the schedule fields", availability,
+  a => a.mode === "maintenance" && a.content.headline.startsWith("Back") && a.showCountdown === true && a.reopensAt
+    && !("startsAt" in a) && !("endsAt" in a) && !("updatedBy" in a));
+await expectOk("audit log records who switched it on", () => owner(() => q(`select * from public.site_availability_log order by id desc limit 1`)),
+  r => r.rows[0]?.changedBy === OWNER && r.rows[0].changedByEmail === "bhavnasarile007@gmail.com"
+    && r.rows[0].fromMode === "live" && r.rows[0].toMode === "maintenance" && r.rows[0].changes.includes("mode"));
+await expectOk("customer order refused during maintenance", () => errorOf(() => cust(() => q(`select public.place_order($1,$2)`, [customer, smallOrder]))),
+  m => /closed for maintenance/.test(m));
+await expectOk("guest order refused during maintenance", () => errorOf(() => anon(() => q(`select public.place_guest_order($1,$2)`, [availGuest, smallOrder]))),
+  m => /closed for maintenance/.test(m));
+await expectOk("customer can still cancel an open order during maintenance", () => cust(() => q(`update public.orders set status='cancelled' where id=$1`, [custOpenOrder])),
+  r => r.affectedRows === 1);
+await expectOk("customer's saved bag still works during maintenance", () => cust(() => q(
+  `insert into public.carts (items) values ($1) on conflict (uid) do update set items = excluded.items returning uid`, [{ "pearl-drops": 2 }])),
+  r => r.rows.length === 1);
+await expectOk("admin can still place a test order during maintenance", async () => {
+  const r = await owner(() => q(`select public.place_order($1,$2) o`, [customer, smallOrder]));
+  await owner(() => q(`update public.orders set status='cancelled' where id=$1`, [r.rows[0].o.id]));
+  return r;
+}, r => Boolean(r.rows[0].o.id));
+await expectDenied("a save based on an out-of-date copy is refused", () => owner(() => saveAvailability({ mode: "live", content: {} }, "2001-01-01T00:00:00Z")));
+
+await expectOk("admin switches to Coming soon (based on the current copy)", async () => {
+  const r = await owner(() => saveAvailability({ mode: "coming_soon", content: availContent }, availSaved.updatedAt));
+  return r.rows[0].s;
+}, s => s.modeNow === "coming_soon");
+await expectOk("anon sees coming soon", availability, a => a.mode === "coming_soon");
+await expectOk("customer order refused while coming soon", () => errorOf(() => cust(() => q(`select public.place_order($1,$2)`, [customer, smallOrder]))),
+  m => /isn't open for orders yet/.test(m));
+
+await expectOk("scheduled maintenance that hasn't started: store live, schedule not revealed", async () => {
+  await owner(() => saveAvailability({ mode: "maintenance", startsAt: new Date(Date.now() + 3600e3).toISOString(),
+    endsAt: new Date(Date.now() + 7200e3).toISOString(), content: availContent }));
+  return availability();
+}, a => a.mode === "live" && Object.keys(a).sort().join() === "mode,serverTime");
+await expectOk("customer can order before the scheduled start", async () => {
+  const r = await cust(() => q(`select public.place_order($1,$2) o`, [customer, smallOrder]));
+  await cust(() => q(`update public.orders set status='cancelled' where id=$1`, [r.rows[0].o.id]));
+  return r;
+}, r => Boolean(r.rows[0].o.id));
+await expectOk("scheduled maintenance starts at its start time", async () => {
+  await service(() => q(`update public.site_availability set "startsAt"=now() - interval '1 minute', "endsAt"=now() + interval '1 hour'`));
+  return availability();
+}, a => a.mode === "maintenance" && a.reopensAt);
+await expectOk("store reopens by itself at the end time", async () => {
+  await service(() => q(`update public.site_availability set "startsAt"=now() - interval '2 hours', "endsAt"=now() - interval '1 minute'`));
+  return availability();
+}, a => a.mode === "live");
+await expectOk("start time in the past means 'now'", async () => {
+  const r = await owner(() => saveAvailability({ mode: "maintenance", startsAt: "2001-01-01T00:00:00Z", content: {} }));
+  return r.rows[0].s;
+}, s => s.startsAt === null && s.modeNow === "maintenance");
+await expectOk("defaults fill an empty page", availability,
+  a => a.content.backgroundColor === "#f7fbfe" && a.content.imageLayout === "background" && a.content.subscribeEnabled === false);
+await expectOk("admin switches back to live; schedule cleared", async () => {
+  const r = await owner(() => saveAvailability({ mode: "live", startsAt: new Date(Date.now() + 3600e3).toISOString(), content: availContent }));
+  return r.rows[0].s;
+}, s => s.modeNow === "live" && s.startsAt === null && s.endsAt === null);
+await expectOk("audit log has an entry per change", () => owner(() => q(`select count(*)::int n from public.site_availability_log`)), r => r.rows[0].n >= 6);
+await expectOk("customer orders again once live", async () => {
+  const r = await cust(() => q(`select public.place_order($1,$2) o`, [customer, smallOrder]));
+  await cust(() => q(`update public.orders set status='cancelled' where id=$1`, [r.rows[0].o.id]));
+  return r;
+}, r => Boolean(r.rows[0].o.id));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

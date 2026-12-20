@@ -13,6 +13,13 @@
       var t; try { t = localStorage.getItem("jfy-theme"); } catch (e) {}
       if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       document.documentElement.dataset.theme = t;
+      /* Shop colours chosen in the admin console, remembered from the last visit (store-colors.js keeps them current). */
+      try {
+        var c = JSON.parse(localStorage.getItem("ss-store-colors") || "null"), r = document.documentElement, n, ok = false,
+          p = { accent: "--ss-accent", text: "--ss-text", background: "--ss-bg", bar: "--ss-bar", barText: "--ss-bar-text" };
+        if (c && typeof c === "object") { ok = true; for (n in p) if (!/^#[0-9a-f]{6}$/.test(c[n])) ok = false; }
+        if (ok) { for (n in p) r.style.setProperty(p[n], c[n]); r.setAttribute("data-store-colors", ""); }
+      } catch (e) {}
     })();
   </script>
   <link rel="stylesheet" href="/styles.css">
@@ -31,24 +38,7 @@
   </script>
 </head>
 <body>
-  <div class="top-note">A little sparkle for you — <strong>free delivery on every order</strong></div>
-
-  <header>
-    <div class="header-main">
-      <a class="brand" href="/" aria-label="ShinningStones home"><img class="brand-logo" src="/logo.png" width="640" height="473" alt="ShinningStones"></a>
-      <form class="search" action="/" method="get">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
-        <input name="q" type="search" placeholder="Search necklaces, earrings, rings..." aria-label="Search jewellery">
-      </form>
-      <div class="header-actions">
-        <button class="action theme-toggle" type="button" aria-label="Switch to dark mode" aria-pressed="false" title="Dark mode">
-          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"></path></svg>
-          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"></path></svg>
-        </button>
-        <a class="action" href="/#featured">Shop collection</a>
-      </div>
-    </div>
-  </header>
+  <script src="/site-chrome.js" data-part="header"></script>
 
   <main>
     <article class="policy-page legal-page" aria-labelledby="termsTitle">
@@ -144,24 +134,8 @@
     </article>
   </main>
 
-  <footer>
-    <div class="footer-inner">
-      <a class="footer-brand" href="/" aria-label="ShinningStones home"><img class="footer-logo" src="/logo.png" width="640" height="473" alt="ShinningStones"></a>
-      <span>Little details, lots of sparkle. © <span id="year"></span> ShinningStones</span>
-      <div class="footer-links">
-        <a href="/#featured">Collections</a>
-        <a href="/#shipping">Shipping &amp; COD</a>
-        <a href="/#returns">Returns</a>
-        <a href="/#about">About</a>
-        <a href="/privacy">Privacy</a>
-        <a href="/terms" aria-current="page">Terms</a>
-      </div>
-    </div>
-  </footer>
+  <script src="/site-chrome.js" data-part="footer"></script>
 
-  <script>
-    document.getElementById("year").textContent = new Date().getFullYear();
-  </script>
   <script src="/theme.js" defer></script>
 </body>
 </html>

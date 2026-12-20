@@ -19,18 +19,32 @@ const SITE_FILES = [
   "404.html",
   "privacy.html",
   "terms.html",
+  "settings.html",
+  "orders.html",
   "google0a513683fdd39370.html",
   "styles.css",
   "admin.css",
+  "site-chrome.js",
   "app.js",
+  "account-pages.js",
+  "account-common.js",
   "admin.js",
   "admin-promotions.js",
+  "admin-availability.js",
+  "availability.html",
+  "availability.css",
+  "availability.js",
+  "availability-render.js",
   "promotions.js",
   "promotion-render.js",
   "promotions.css",
   "supabase-client.js",
+  "store-colors.js",
+  "admin-store-colors.js",
   "supabase-config.js",
   "hero-particles.js",
+  "spiral-loader.js",
+  "spiral-loader.css",
   "theme.js",
   "OneSignalSDKWorker.js",
   "upi-qr.jpg",
@@ -71,7 +85,8 @@ const isPreview =
   (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production");
 
 // Public, indexable pages. The shop itself uses #hash routes, which are all part of "/".
-// admin.html and 404.html are left out on purpose (they also send noindex).
+// admin.html, 404.html and availability.html are left out on purpose (they also send noindex).
+// While the store is closed, "/" itself serves the availability page (netlify/edge-functions/site-availability.js).
 const PAGES = [
   { path: "/", file: "index.html", changefreq: "daily", priority: "1.0" },
   { path: "/privacy", file: "privacy.html", changefreq: "yearly", priority: "0.3" },
@@ -93,6 +108,7 @@ const robots = isPreview
       "Allow: /",
       "Disallow: /admin.html",
       "Disallow: /admin",
+      "Disallow: /availability.html",
       "",
       siteUrl ? `Sitemap: ${siteUrl}/sitemap.xml` : "# Set SITE_URL to add the Sitemap line.",
       ""
@@ -102,7 +118,11 @@ writeFileSync(join(out, "robots.txt"), robots);
 // Link previews need the full address of the preview image.
 if (siteUrl && !seoOnly) {
   const indexOut = join(out, "index.html");
-  writeFileSync(indexOut, readFileSync(indexOut, "utf8").replace('content="og-image.png"', `content="${siteUrl}/og-image.png"`));
+  writeFileSync(indexOut, readFileSync(indexOut, "utf8")
+    .replace('content="og-image.png"', `content="${siteUrl}/og-image.png"`)
+    // Structured data (JSON-LD) wants full addresses for the store and its logo.
+    .replace('"url": "/"', `"url": "${siteUrl}/"`)
+    .replace('"logo": "/logo.png"', `"logo": "${siteUrl}/logo.png"`));
 }
 
 if (siteUrl) {

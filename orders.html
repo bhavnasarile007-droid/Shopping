@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#eaf6ff">
+  <meta name="robots" content="noindex">
+  <title>Menu — ShinningStones</title>
+  <meta name="description" content="Your ShinningStones orders, their status, ratings and reorder.">
+  <script>
+    /* Set the theme before first paint so the page never flashes the wrong colours. */
+    (function () {
+      var t; try { t = localStorage.getItem("jfy-theme"); } catch (e) {}
+      if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = t;
+      /* Shop colours chosen in the admin console, remembered from the last visit (store-colors.js keeps them current). */
+      try {
+        var c = JSON.parse(localStorage.getItem("ss-store-colors") || "null"), r = document.documentElement, n, ok = false,
+          p = { accent: "--ss-accent", text: "--ss-text", background: "--ss-bg", bar: "--ss-bar", barText: "--ss-bar-text" };
+        if (c && typeof c === "object") { ok = true; for (n in p) if (!/^#[0-9a-f]{6}$/.test(c[n])) ok = false; }
+        if (ok) { for (n in p) r.style.setProperty(p[n], c[n]); r.setAttribute("data-store-colors", ""); }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <!-- OneSignal web push. The service worker is /OneSignalSDKWorker.js. -->
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+  <script>
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    OneSignalDeferred.push(async function (OneSignal) {
+      await OneSignal.init({
+        appId: "d2951f7b-b0a9-427a-833a-37769c22ed76",
+      });
+    });
+  </script>
+</head>
+<body class="account-site" data-account-page="orders">
+  <script src="/site-chrome.js" data-part="header"></script>
+
+  <main>
+    <section class="account-page" aria-labelledby="pageTitle">
+      <div class="account-page-head">
+        <div>
+          <span class="eyebrow">Your account</span>
+          <h1 id="pageTitle">Menu</h1>
+          <p>Your orders, their status, ratings and reorder.</p>
+        </div>
+        <a class="text-link" href="/#featured">Back to the shop&nbsp; →</a>
+      </div>
+      <nav class="account-tabs" aria-label="Your account">
+        <a href="/settings">Settings</a>
+        <a href="/orders" aria-current="page">Menu</a>
+        <button class="account-signout" id="pageSignOutBtn" type="button" hidden>Sign out</button>
+      </nav>
+      <div class="loading-state account-page-loading" id="pageLoading" role="status">Loading your account…</div>
+      <div class="account-page-signin" id="pageSignIn" hidden>
+        <p id="pageSignInText">Sign in to see your orders.</p>
+        <a class="primary-btn" href="/?signin=orders">Sign in</a>
+      </div>
+      <p class="inactive-notice account-inactive" id="inactiveNotice" hidden>Your account is currently inactive, so you can't place orders or write reviews. Please contact the store for help.</p>
+      <div class="account-page-body" id="pageBody" hidden>
+        <div class="menu-section">
+          <div class="my-orders-list" id="myOrdersList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/site-chrome.js" data-part="footer"></script>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/account-pages.js"></script>
+  <script src="/theme.js" defer></script>
+</body>
+</html>

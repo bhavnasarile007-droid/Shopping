@@ -12,6 +12,23 @@ export const DEFAULT_SETTINGS = {
   supportEmail: "naruto.kuuunnnn@gmail.com"
 };
 
+// The categories the shop started with (20261220000000_categories.sql seeds the same rows). Used until the
+// real list arrives from the database, and to put back any the default products need when they're seeded.
+export const DEFAULT_CATEGORIES = [
+  { slug: "Necklaces", name: "Necklaces", description: "", image: "photo-1599643478518-a784e5dc4c8f", sortOrder: 10, visible: true },
+  { slug: "Earrings", name: "Earrings", description: "", image: "photo-1535632066927-ab7c9ab60908", sortOrder: 20, visible: true },
+  { slug: "Rings", name: "Rings", description: "", image: "photo-1605100804763-247f67b3557e", sortOrder: 30, visible: true },
+  { slug: "Bracelets", name: "Bracelets", description: "", image: "photo-1611591437281-460bfbe1220a", sortOrder: 40, visible: true },
+  { slug: "Sets", name: "Jewellery sets", description: "", image: "photo-1617038220319-276d3cfab638", sortOrder: 50, visible: true },
+  { slug: "Anklets", name: "Anklets", description: "", image: "photo-1630019852942-f89202989a59", sortOrder: 60, visible: true }
+];
+
+/** A category's key as stored in products.category and used in links (/?category=Rings). */
+export const CATEGORY_SLUG = /^[A-Za-z0-9_-]{1,40}$/;
+
+/** The menu list the storefront remembers between visits, so the header never flashes the wrong categories. */
+export const CATEGORY_CACHE_KEY = "ss-categories";
+
 export const DEFAULT_PRODUCTS = [
   {
     id: "kundan-set",
@@ -144,6 +161,68 @@ supabase.auth.onAuthStateChange(event => {
   if (event === "PASSWORD_RECOVERY") arrivedForPasswordRecovery = true;
 });
 
+// ---------- Website availability: admin preview cookie ----------
+// While the store is in Coming soon or Maintenance mode, the Netlify edge function (netlify/edge-functions/
+// site-availability.js) shows customers the availability page instead of the shop. It lets a request through
+// only if this cookie holds a Supabase access token for which the database's is_admin() returns true; the token
+// is checked by Supabase on every use, so the cookie can't be faked, and it expires with the token (an hour at
+// most). The token is the same one this page already keeps in localStorage. It's only set for administrators
+// (setAdminPreviewCookie), kept fresh when Supabase renews the token, and removed on sign-out.
+
+export const ADMIN_PREVIEW_COOKIE = "ss_admin_preview";
+
+function readCookie(name) {
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
+  return match ? match[1] : "";
+}
+
+function writePreviewCookie(session) {
+  const token = session?.access_token || "";
+  const secondsLeft = Math.floor((session?.expires_at || 0) - Date.now() / 1000);
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token) || secondsLeft < 30) {
+    clearAdminPreviewCookie();
+    return false;
+  }
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${ADMIN_PREVIEW_COOKIE}=${token}; Path=/; Max-Age=${Math.min(secondsLeft, 3600)}; SameSite=Lax${secure}`;
+  return true;
+}
+
+export function clearAdminPreviewCookie() {
+  if (readCookie(ADMIN_PREVIEW_COOKIE)) document.cookie = `${ADMIN_PREVIEW_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+}
+
+/** Lets this administrator see the shop while it's closed to customers. Call only after is_admin() said yes. */
+export async function setAdminPreviewCookie() {
+  const { data } = await supabase.auth.getSession();
+  return writePreviewCookie(data.session);
+}
+
+/** True when the visitor is signed in as a store administrator (checked by the database). */
+export async function isAdminSession() {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) return false;
+  const { data: admin, error } = await supabase.rpc("is_admin");
+  return !error && admin === true;
+}
+
+/**
+ * The store's availability right now, from get_site_availability(): { mode: "live" | "coming_soon" | "maintenance",
+ * reopensAt, showCountdown, content }. Throws if Supabase doesn't answer within `timeoutMs`.
+ */
+export async function getSiteAvailability(timeoutMs = 4000) {
+  let call = supabase.rpc("get_site_availability");
+  if (typeof AbortSignal?.timeout === "function") call = call.abortSignal(AbortSignal.timeout(timeoutMs));
+  const data = unwrap(await call);
+  if (!data || !["live", "coming_soon", "maintenance"].includes(data.mode)) throw new Error("Unexpected availability answer.");
+  return data;
+}
+
+supabase.auth.onAuthStateChange((event, session) => {
+  if (event === "SIGNED_OUT") clearAdminPreviewCookie();
+  else if (event === "TOKEN_REFRESHED" && readCookie(ADMIN_PREVIEW_COOKIE)) writePreviewCookie(session);
+});
+
 /** Turns a Supabase `{ data, error }` result into data, or throws a normal Error. */
 export function unwrap(result) {
   if (result.error) {
@@ -166,7 +245,8 @@ function toAppUser(user) {
     uid: user.id,
     email: user.email || "",
     emailVerified: Boolean(user.email_confirmed_at),
-    displayName: meta.full_name || meta.name || "",
+    // display_name is the name the customer chose in Settings; Google/GitHub refresh the others at each sign-in.
+    displayName: meta.display_name || meta.full_name || meta.name || "",
     photoURL: meta.avatar_url || meta.picture || "",
     providerData: providers.map(p => ({ providerId: PROVIDER_IDS[p] || p }))
   };
@@ -544,6 +624,19 @@ export async function refreshCurrentUser() {
 export async function sendResetEmail(email) {
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: siteUrl() });
   if (error) throw error;
+}
+
+/**
+ * Changes the signed-in customer's name (never their email). Saved in the account itself, so the
+ * next sign-in keeps it, and in their profile, which the store sees.
+ */
+export async function updateDisplayName(name) {
+  const clean = sanitizeName(name);
+  if (clean.length < 2) throw Object.assign(new Error("Name too short"), { code: "name_too_short" });
+  const { data, error } = await supabase.auth.updateUser({ data: { display_name: clean } });
+  if (error) throw error;
+  unwrap(await supabase.from("profiles").update({ name: clean }).eq("uid", data.user.id));
+  return clean;
 }
 
 /** Sets a new password for the signed-in user (after following a reset link). */
