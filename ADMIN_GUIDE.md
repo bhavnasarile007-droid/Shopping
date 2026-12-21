@@ -8,7 +8,7 @@ The **Overview** page shows a "Needs your attention" bar. Click any item in it (
 
 Customers choose **UPI** or **Cash on Delivery** at checkout. A UPI order shows `UPI` next to it under **Orders**.
 
-- After placing a UPI order, the customer sees the amount, an **Open UPI app** button (on phones) and the store's QR code. They pay to `7666493759-ldae@ibl` and are asked to write the order number (for example `JWL-1A2B3C4D`) in the payment note.
+- After placing a UPI order, the customer sees the amount, an **Open UPI app** button (on phones) and the store's QR code. They pay to `493759-ldae@ibl` and are asked to write the order number (for example `JWL-1A2B3C4D`) in the payment note.
 - The website can't see UPI payments. Before you **confirm** a UPI order, check your PhonePe (or bank) app for a payment of the right amount with that order number. Cancel orders that are never paid.
 - If a customer cancels an order they already paid for, refund it from your UPI app.
 - **Settings → Enable Cash on Delivery** now pauses Cash on Delivery only. Customers can still order and pay by UPI while it is off.

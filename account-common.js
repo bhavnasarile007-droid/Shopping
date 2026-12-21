@@ -7,7 +7,7 @@ export const ADDRESS_FIELDS = ["name", "phone", "pincode", "address", "city", "s
 // ---------- UPI payment ----------
 // The store's UPI account (from its PhonePe QR code, upi-qr.jpg). The payment happens in the customer's
 // UPI app; the store checks it has arrived before confirming the order.
-export const UPI_ID = "7666493759-ldae@ibl";
+export const UPI_ID = "bhavna007s@ybl";
 export const UPI_PAYEE = "BHAVNA ANIL SARILE";
 
 /** A upi://pay link that opens the customer's UPI app with the amount and order number filled in. */
