@@ -4,25 +4,30 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#eaf6ff">
-  <title>Page not found — jwelforyou</title>
+  <meta name="robots" content="noindex, nofollow">
+  <title>Page not found — ShinningStones</title>
+  <script>
+    /* Set the theme before first paint so the page never flashes the wrong colours. */
+    (function () {
+      var t; try { t = localStorage.getItem("jfy-theme"); } catch (e) {}
+      if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = t;
+      /* Shop colours chosen in the admin console, remembered from the last visit (store-colors.js keeps them current). */
+      try {
+        var c = JSON.parse(localStorage.getItem("ss-store-colors") || "null"), r = document.documentElement, n, ok = false,
+          p = { accent: "--ss-accent", text: "--ss-text", background: "--ss-bg", bar: "--ss-bar", barText: "--ss-bar-text" };
+        if (c && typeof c === "object") { ok = true; for (n in p) if (!/^#[0-9a-f]{6}$/.test(c[n])) ok = false; }
+        if (ok) { for (n in p) r.style.setProperty(p[n], c[n]); r.setAttribute("data-store-colors", ""); }
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 </head>
 <body>
-  <div class="top-note">A little sparkle for you — <strong>free delivery on your first jewellery order</strong></div>
-
-  <header>
-    <div class="header-main">
-      <a class="brand" href="/" aria-label="jwelforyou home">jwelforyou<span>.</span></a>
-      <form class="search" action="/" method="get">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
-        <input name="q" type="search" placeholder="Search necklaces, earrings, rings..." aria-label="Search jewellery">
-      </form>
-      <div class="header-actions">
-        <a class="action" href="/#featured">Shop collection</a>
-        <a class="action" href="/admin">Admin</a>
-      </div>
-    </div>
-  </header>
+  <script src="/site-chrome.js" data-part="header"></script>
 
   <main class="notfound-shell">
     <section class="notfound-card" aria-labelledby="notfoundTitle">
@@ -50,7 +55,6 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
           </a>
           <a class="secondary-btn" href="/#featured">Browse today’s picks</a>
-          <a class="secondary-btn" href="/admin">Admin console</a>
         </div>
         <div class="notfound-links">
           <span>Popular categories:</span>
@@ -66,21 +70,11 @@
     </section>
   </main>
 
-  <footer>
-    <div class="footer-inner">
-      <a class="footer-brand" href="/">jwelforyou.</a>
-      <span>Little details, lots of sparkle. © <span id="year"></span> jwelforyou</span>
-      <div class="footer-links">
-        <a href="/">Storefront</a>
-        <a href="/#featured">Collections</a>
-        <a href="/admin">Admin panel</a>
-      </div>
-    </div>
-  </footer>
+  <script src="/site-chrome.js" data-part="footer"></script>
 
   <script>
-    document.getElementById("year").textContent = new Date().getFullYear();
     document.getElementById("missingPath").textContent = window.location.pathname;
   </script>
+  <script src="/theme.js" defer></script>
 </body>
 </html>

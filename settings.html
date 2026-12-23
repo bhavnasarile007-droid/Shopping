@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#eaf6ff">
+  <meta name="robots" content="noindex">
+  <title>Settings — ShinningStones</title>
+  <meta name="description" content="Change your name, phone number and delivery address.">
+  <script>
+    /* Set the theme before first paint so the page never flashes the wrong colours. */
+    (function () {
+      var t; try { t = localStorage.getItem("jfy-theme"); } catch (e) {}
+      if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = t;
+      /* Shop colours chosen in the admin console, remembered from the last visit (store-colors.js keeps them current). */
+      try {
+        var c = JSON.parse(localStorage.getItem("ss-store-colors") || "null"), r = document.documentElement, n, ok = false,
+          p = { accent: "--ss-accent", text: "--ss-text", background: "--ss-bg", bar: "--ss-bar", barText: "--ss-bar-text" };
+        if (c && typeof c === "object") { ok = true; for (n in p) if (!/^#[0-9a-f]{6}$/.test(c[n])) ok = false; }
+        if (ok) { for (n in p) r.style.setProperty(p[n], c[n]); r.setAttribute("data-store-colors", ""); }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <!-- OneSignal web push. The service worker is /OneSignalSDKWorker.js. -->
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+  <script>
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    OneSignalDeferred.push(async function (OneSignal) {
+      await OneSignal.init({
+        appId: "d2951f7b-b0a9-427a-833a-37769c22ed76",
+      });
+    });
+  </script>
+</head>
+<body class="account-site" data-account-page="settings">
+  <script src="/site-chrome.js" data-part="header"></script>
+
+  <main>
+    <section class="account-page" aria-labelledby="pageTitle">
+      <div class="account-page-head">
+        <div>
+          <span class="eyebrow">Your account</span>
+          <h1 id="pageTitle">Settings</h1>
+          <p>Your name, phone number and delivery address.</p>
+        </div>
+        <a class="text-link" href="/#featured">Back to the shop&nbsp; →</a>
+      </div>
+      <nav class="account-tabs" aria-label="Your account">
+        <a href="/settings" aria-current="page">Settings</a>
+        <a href="/orders">Menu</a>
+        <button class="account-signout" id="pageSignOutBtn" type="button" hidden>Sign out</button>
+      </nav>
+      <div class="loading-state account-page-loading" id="pageLoading" role="status">Loading your account…</div>
+      <div class="account-page-signin" id="pageSignIn" hidden>
+        <p id="pageSignInText">Sign in to see your settings.</p>
+        <a class="primary-btn" href="/?signin=settings">Sign in</a>
+      </div>
+      <p class="inactive-notice account-inactive" id="inactiveNotice" hidden>Your account is currently inactive, so you can't place orders or write reviews. Please contact the store for help.</p>
+      <div class="account-page-body" id="pageBody" hidden>
+        <div class="my-orders-section settings-section">
+          <h2>Profile</h2>
+          <form class="account-form checkout-form profile-form" id="profileForm" novalidate>
+            <div class="checkout-fields">
+              <label class="full-width">Name
+                <input name="name" type="text" autocomplete="name" required minlength="2" maxlength="80" placeholder="Your name">
+              </label>
+              <label class="full-width">Email
+                <input name="email" type="email" readonly aria-readonly="true" tabindex="-1" aria-describedby="profileEmailHint">
+                <span class="field-hint" id="profileEmailHint">Your email is your sign-in, so it can't be changed here.</span>
+              </label>
+            </div>
+            <p class="auth-error" id="profileError" role="alert" aria-live="polite"></p>
+            <div class="account-actions-row">
+              <button class="primary-btn" id="saveProfileBtn" type="submit">Save name</button>
+              <button class="sign-out-button" id="changePasswordBtn" type="button" hidden>Change password</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="my-orders-section address-section">
+          <h2>Phone &amp; delivery address</h2>
+          <p class="settings-hint">Used to fill in checkout for you. Your phone number is saved with the address.</p>
+          <div id="addressView">
+            <div class="loading-state compact" id="addressLoading" role="status">Loading your address…</div>
+            <p class="address-empty" id="addressEmpty" hidden>No default address yet. Save one and checkout fills it in for you.</p>
+            <address class="address-card" id="addressCard" hidden></address>
+            <div class="account-actions-row">
+              <button class="sign-out-button" id="editAddressBtn" type="button">Add address</button>
+              <button class="sign-out-button remove-address-btn" id="removeAddressBtn" type="button" hidden>Remove</button>
+            </div>
+          </div>
+          <form class="account-form checkout-form address-form" id="addressForm" hidden>
+            <div class="checkout-fields">
+              <label class="full-width">Full name
+                <input name="name" type="text" autocomplete="name" required minlength="2" maxlength="80" placeholder="Name for delivery">
+              </label>
+              <label>Phone number
+                <input name="phone" type="tel" autocomplete="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number" required maxlength="10" placeholder="10-digit mobile number">
+              </label>
+              <label>PIN code
+                <input name="pincode" type="text" autocomplete="postal-code" inputmode="numeric" pattern="[1-9][0-9]{5}" title="Enter a 6-digit PIN code" required maxlength="6" placeholder="6-digit PIN code" aria-describedby="addressPincodeStatus">
+                <span class="pincode-status" id="addressPincodeStatus" aria-live="polite" hidden></span>
+              </label>
+              <label class="full-width">Address
+                <textarea name="address" autocomplete="street-address" required minlength="10" maxlength="300" placeholder="House number, street, area"></textarea>
+              </label>
+              <label>City
+                <input name="city" type="text" autocomplete="address-level2" required minlength="2" maxlength="60" placeholder="City">
+              </label>
+              <label>State
+                <input name="state" type="text" autocomplete="address-level1" required minlength="2" maxlength="60" placeholder="State">
+              </label>
+            </div>
+            <p class="auth-error" id="addressError" role="alert" aria-live="polite"></p>
+            <div class="account-actions-row">
+              <button class="primary-btn" id="saveAddressBtn" type="submit">Save address</button>
+              <button class="sign-out-button" id="cancelAddressBtn" type="button">Cancel</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/site-chrome.js" data-part="footer"></script>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/account-pages.js"></script>
+  <script src="/theme.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+/* =====================================================================
+   Initial page loader (spiral-loader.js): a sunflower disc of dots with a slow colour-and-size wave.
+
+   Colours. The dots run through five colours as the wave passes:
+     trough → mid-b → peak (crest) → mid-a → trough
+   so the crest is flanked by mid-b on its inner side and mid-a on its outer side, and trough dots fade
+   into the background. They follow the site's theme (styles.css):
+     dark theme  : near-black page background, white crest, sky-blue accent, hero-sparkle gold, navy trough
+     light theme : the page background, the text colour as the crest, accent blue, a deeper gold, pale-line trough
+   With a light background, use darker crest/mid colours and a trough close to the background; with a dark
+   background, the reverse. To change them, override the variables here or in your own CSS, e.g.
+     [data-theme="dark"] .spiral-loader { --loader-peak: #fff3d6; --loader-mid-a: #e2be78; }
+   or per page with data-* attributes on the <script> tag (see spiral-loader.js).
+   ===================================================================== */
+.spiral-loader {
+  --loader-bg: var(--ss-bg, #ffffff);        /* page background (shop colours from the admin console win) */
+  --loader-peak: var(--ink, #282432);        /* text colour */
+  --loader-mid-a: var(--blue, #72b8e6);      /* accent: buttons and links */
+  --loader-mid-b: #c9a052;                   /* gold of the hero sparkles (hero-particles.js) */
+  --loader-trough: var(--line, #e4edf5);     /* hairline colour, almost the background */
+  --loader-fade: 500ms;                      /* set from the fadeOut option */
+
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: grid;
+  place-items: center;
+  background: var(--loader-bg);
+  visibility: visible; /* stays visible while html.ss-checking hides the rest of the page */
+  transition: opacity var(--loader-fade) ease, visibility 0s linear var(--loader-fade);
+}
+
+[data-theme="dark"] .spiral-loader {
+  --loader-bg: var(--bg, #0e141b);
+  --loader-peak: #ffffff;
+  --loader-mid-a: var(--blue, #7cc2ef);
+  --loader-mid-b: #e2be78;
+  --loader-trough: var(--surface-2, #1a2532);
+}
+
+/* In and out are plain fades: no scaling. */
+.spiral-loader canvas {
+  display: block;
+  animation: spiral-loader-in 450ms ease-out backwards;
+}
+
+.spiral-loader.is-leaving { opacity: 0; visibility: hidden; pointer-events: none; }
+
+.spiral-loader-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+html.spiral-loader-active,
+html.spiral-loader-active body { overflow: hidden; }
+
+@keyframes spiral-loader-in { from { opacity: 0; } }

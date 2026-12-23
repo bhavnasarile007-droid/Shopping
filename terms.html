@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#eaf6ff">
+  <title>Terms &amp; Conditions — ShinningStones</title>
+  <meta name="description" content="The terms that apply when you use ShinningStones and buy jewellery from us.">
+  <link rel="canonical" href="/terms">
+  <script>
+    /* Set the theme before first paint so the page never flashes the wrong colours. */
+    (function () {
+      var t; try { t = localStorage.getItem("jfy-theme"); } catch (e) {}
+      if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = t;
+      /* Shop colours chosen in the admin console, remembered from the last visit (store-colors.js keeps them current). */
+      try {
+        var c = JSON.parse(localStorage.getItem("ss-store-colors") || "null"), r = document.documentElement, n, ok = false,
+          p = { accent: "--ss-accent", text: "--ss-text", background: "--ss-bg", bar: "--ss-bar", barText: "--ss-bar-text" };
+        if (c && typeof c === "object") { ok = true; for (n in p) if (!/^#[0-9a-f]{6}$/.test(c[n])) ok = false; }
+        if (ok) { for (n in p) r.style.setProperty(p[n], c[n]); r.setAttribute("data-store-colors", ""); }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <!-- OneSignal web push. The service worker is /OneSignalSDKWorker.js. -->
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+  <script>
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    OneSignalDeferred.push(async function (OneSignal) {
+      await OneSignal.init({
+        appId: "d2951f7b-b0a9-427a-833a-37769c22ed76",
+      });
+    });
+  </script>
+</head>
+<body>
+  <script src="/site-chrome.js" data-part="header"></script>
+
+  <main>
+    <article class="policy-page legal-page" aria-labelledby="termsTitle">
+      <span class="eyebrow">Policy</span>
+      <h2 id="termsTitle">Terms &amp; Conditions</h2>
+      <p class="policy-updated">Last updated: 16 December 2026</p>
+
+      <p>These terms apply when you use the ShinningStones website and buy from us. ShinningStones is run by Bhavna Sarile, Mumbai, India (“we”, “us”). By using the website or placing an order, you agree to these terms. Please also read our <a href="/privacy">Privacy Policy</a>.</p>
+
+      <nav class="policy-toc" aria-label="On this page">
+        <a href="#account">Your account</a>
+        <a href="#products">Products &amp; prices</a>
+        <a href="#orders">Orders</a>
+        <a href="#cod">Payment (COD)</a>
+        <a href="#delivery">Delivery</a>
+        <a href="#returns">Returns</a>
+        <a href="#reviews">Reviews</a>
+        <a href="#liability">Liability</a>
+        <a href="#law">Governing law</a>
+        <a href="#contact">Contact</a>
+      </nav>
+
+      <h3 id="account">Your account</h3>
+      <ul>
+        <li>You need an account with a verified email address to place an order. You can sign up with email and password, or with Google or GitHub.</li>
+        <li>The details you give us — name, email, delivery address and phone number — must be accurate and yours to share.</li>
+        <li>Keep your password private. You are responsible for orders placed from your account.</li>
+        <li>You must be 18 or older to create an account, or use the website with the involvement of a parent or guardian.</li>
+        <li>We may suspend or close an account that breaks these terms, misuses the website, or repeatedly refuses Cash on Delivery orders.</li>
+        <li>You can ask us to delete your account at any time — see the <a href="/privacy#rights">Privacy Policy</a>.</li>
+      </ul>
+
+      <h3 id="products">Products &amp; prices</h3>
+      <ul>
+        <li>All prices are in Indian rupees (₹) and include applicable taxes unless stated otherwise.</li>
+        <li>Prices, stock and offers can change without notice. The price you pay is the one shown when you place your order.</li>
+        <li>We describe and photograph our jewellery as accurately as we can, but colours can look slightly different on different screens, and handmade pieces can vary a little.</li>
+        <li>Our jewellery is fashion jewellery unless a product page says otherwise. It is not certified gold, silver or precious stones.</li>
+        <li>If a price is shown wrongly because of an obvious mistake, we may cancel the order and let you know.</li>
+      </ul>
+
+      <h3 id="orders">Orders</h3>
+      <ul>
+        <li>Placing an order is an offer to buy. The order is confirmed only after we accept it; its status in <em>Account → Your orders</em> changes to “confirmed”.</li>
+        <li>We may decline or cancel an order — for example, if an item is out of stock, the address can't be delivered to, or the order looks fraudulent. If we do, we will tell you.</li>
+        <li>You can cancel your order from <em>Account → Your orders</em> while its status is still “placed”. After it is dispatched, it can no longer be cancelled online — please contact us.</li>
+        <li>We may limit the quantity of an item per order.</li>
+      </ul>
+
+      <h3 id="cod">Payment (UPI or Cash on Delivery)</h3>
+      <ul>
+        <li>You can pay by UPI or by Cash on Delivery. No card or bank details are taken on this website: UPI payments are made in your own UPI app.</li>
+        <li>For UPI orders, we confirm the order once your payment reaches us. If you cancel an order you have already paid for, contact us and we will refund it.</li>
+        <li>Pay the full order amount to the delivery person when your parcel arrives.</li>
+        <li>Please don't place an order you don't intend to accept. If deliveries to an account are refused repeatedly, we may pause Cash on Delivery for that account or close it.</li>
+      </ul>
+
+      <h3 id="delivery">Delivery</h3>
+      <p>We deliver to addresses in India. Delivery is free. Dispatch and delivery times are explained in our <a href="/#shipping">Shipping &amp; COD</a> policy. Delivery times are estimates; delays caused by the courier, weather or events outside our control are not our fault, but we will help you follow up.</p>
+
+      <h3 id="returns">Returns, exchanges &amp; refunds</h3>
+      <p>Returns, exchanges and refunds follow our <a href="/#returns">Returns &amp; Exchange</a> policy as shown on the website when you placed your order. This does not affect your rights under the Consumer Protection Act, 2019.</p>
+
+      <h3 id="reviews">Reviews</h3>
+      <ul>
+        <li>Reviews must be honest and about a product you bought.</li>
+        <li>Reviews must not contain abusive, misleading, hateful or unlawful content, personal information, or advertising.</li>
+        <li>By posting a review, you allow us to show it on the website with your name. We may reply to it publicly.</li>
+        <li>We may hide or remove reviews that break these rules.</li>
+      </ul>
+
+      <h3>Using the website</h3>
+      <ul>
+        <li>The website's text, photos, logo and design belong to ShinningStones or are used with permission. Please don't copy or reuse them without asking us.</li>
+        <li>Don't misuse the website — for example, by trying to access other people's accounts or data, interfering with how it works, or placing fake orders.</li>
+      </ul>
+
+      <h3 id="liability">Liability</h3>
+      <p>We take care to run the website and fulfil orders properly, but we can't promise the website will always be available or free of errors. As far as the law allows, our total responsibility for any order is limited to the amount you paid for it, and we are not responsible for indirect losses. Nothing in these terms limits any rights you have under Indian consumer law.</p>
+
+      <h3>Changes to these terms</h3>
+      <p>We may update these terms. The date at the top of this page shows when they last changed. If we make important changes, account holders will be asked to accept the new version. Orders follow the terms in place when they were placed.</p>
+
+      <h3 id="law">Governing law</h3>
+      <p>These terms are governed by the laws of India. Any dispute will be handled by the courts in Mumbai, India, without affecting your right to approach a consumer commission.</p>
+
+      <h3 id="contact">Contact &amp; grievances</h3>
+      <p>For questions or complaints about an order or these terms, contact our grievance officer:<br>
+        Bhavna Sarile (owner)<br>
+        Email: <a href="mailto:bhavnasarile007@gmail.com">bhavnasarile007@gmail.com</a><br>
+        Phone / WhatsApp: <a href="tel:+919365779227">+91 93657 79227</a></p>
+      <p>We will acknowledge complaints within 48 hours and aim to resolve them within one month.</p>
+    </article>
+  </main>
+
+  <script src="/site-chrome.js" data-part="footer"></script>
+
+  <script src="/theme.js" defer></script>
+</body>
+</html>

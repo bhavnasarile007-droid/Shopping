@@ -1,22 +1,24 @@
 {
-  "name": "jwelforyou",
+  "name": "jwellforyou",
   "version": "1.0.0",
   "private": true,
   "engines": {
     "node": ">=20.6"
   },
   "scripts": {
-    "dev": "node server.js",
-    "start": "node server.js",
-    "build": "node --check server.js && node --check app.js && node --check admin.js && node --check firebase-client.js",
-    "lint": "node --check server.js && node --check app.js && node --check admin.js && node --check firebase-client.js && eslint firestore.rules"
-  },
-  "dependencies": {
-    "dotenv": "^18.0.10",
-    "nodemailer": "^10.6.3"
+    "predev": "node scripts/build.mjs --seo-only",
+    "dev": "npx --yes serve@14 -l 3000 .",
+    "start": "npm run dev",
+    "build": "node scripts/build.mjs",
+    "lint": "npm run build",
+    "test": "npm run test:db && npm run test:edge",
+    "test:db": "node supabase/tests/security.test.mjs",
+    "test:edge": "node tests/edge-availability.test.mjs",
+    "deploy:functions": "npx --yes supabase functions deploy order-notify --project-ref zpcjudbztnspdtpsebfk",
+    "deploy:db": "npx --yes supabase db push --remote"
   },
   "devDependencies": {
-    "@firebase/eslint-plugin-security-rules": "^0.0.2",
-    "eslint": "^10.17.0"
+    "@electric-sql/pglite": "^0.6.3",
+    "supabase": "^3.6.0"
   }
 }

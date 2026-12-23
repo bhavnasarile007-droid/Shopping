@@ -4,42 +4,71 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#eaf6ff">
-  <title>jwelforyou — Jewellery for you</title>
-  <link rel="stylesheet" href="/styles.css">
+  <title>ShinningStones — Jewellery</title>
+  <meta name="description" content="ShinningStones — everyday jewellery: necklaces, earrings, rings, bracelets, sets and anklets, with free delivery. Pay by UPI or Cash on Delivery.">
+  <meta property="og:site_name" content="ShinningStones">
+  <meta property="og:title" content="ShinningStones — Jewellery">
+  <meta property="og:image" content="og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "OnlineStore",
+    "name": "ShinningStones",
+    "url": "/",
+    "logo": "/logo.png",
+    "description": "Everyday jewellery: necklaces, earrings, rings, bracelets, sets and anklets, with free delivery across India.",
+    "email": "bhavnasarile007@gmail.com",
+    "telephone": "+91-93657-79227",
+    "sameAs": [
+      "https://www.instagram.com/shinning_stones_store/",
+      "https://www.facebook.com/share/1Dq7gwWCbM/"
+    ]
+  }
+  </script>
+  <script>
+    /* Set the theme before first paint so the page never flashes the wrong colours. */
+    (function () {
+      var t; try { t = localStorage.getItem("jfy-theme"); } catch (e) {}
+      if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = t;
+      /* Shop colours chosen in the admin console, remembered from the last visit (store-colors.js keeps them current). */
+      try {
+        var c = JSON.parse(localStorage.getItem("ss-store-colors") || "null"), r = document.documentElement, n, ok = false,
+          p = { accent: "--ss-accent", text: "--ss-text", background: "--ss-bg", bar: "--ss-bar", barText: "--ss-bar-text" };
+        if (c && typeof c === "object") { ok = true; for (n in p) if (!/^#[0-9a-f]{6}$/.test(c[n])) ok = false; }
+        if (ok) { for (n in p) r.style.setProperty(p[n], c[n]); r.setAttribute("data-store-colors", ""); }
+      } catch (e) {}
+      /* Website availability. On Netlify the edge function has already checked that the store is open (it sets
+         the ss_gate cookie). Elsewhere the page stays hidden until app.js has checked, so a closed store never
+         flashes. styles.css shows the page after 4 seconds whatever happens. */
+      if (!/(?:^|;\s*)ss_gate=/.test(document.cookie)) document.documentElement.classList.add("ss-checking");
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="spiral-loader.css">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <!-- OneSignal web push. The service worker is /OneSignalSDKWorker.js. -->
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+  <script>
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    OneSignalDeferred.push(async function (OneSignal) {
+      await OneSignal.init({
+        appId: "d2951f7b-b0a9-427a-833a-37769c22ed76",
+      });
+    });
+  </script>
 </head>
-<body>
-  <div class="top-note" id="topNoteBanner">A little sparkle for you — <strong>free delivery on your first jewellery order</strong></div>
-
-  <header>
-    <div class="header-main">
-      <a class="brand" href="#" aria-label="jwelforyou home">jwelforyou<span>.</span></a>
-      <label class="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
-        <input id="searchInput" type="search" placeholder="Search necklaces, earrings, rings..." aria-label="Search jewellery">
-      </label>
-      <div class="header-actions">
-        <button class="action" id="profileButton" aria-label="Your account">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c.5-3.6 3.2-5.5 7-5.5s6.5 1.9 7 5.5"></path></svg>
-          <span class="label">Account</span>
-        </button>
-        <button class="action" id="cartButton" aria-label="Shopping bag">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 8h14l-1 12H6L5 8Z"></path><path d="M9 9V6a3 3 0 0 1 6 0v3"></path></svg>
-          <span class="label">Bag</span><span class="cart-count" id="cartCount">0</span>
-        </button>
-      </div>
-    </div>
-    <nav class="category-nav" aria-label="Jewellery categories">
-      <button class="active" data-category="All">All jewellery</button>
-      <button data-category="Necklaces">Necklaces</button>
-      <button data-category="Earrings">Earrings</button>
-      <button data-category="Rings">Rings</button>
-      <button data-category="Bracelets">Bracelets</button>
-      <button data-category="Sets">Jewellery sets</button>
-      <button data-category="Anklets">Anklets</button>
-    </nav>
-  </header>
+<body data-shop>
+  <!-- Initial page loader (spiral-loader.js). It also waits for the store availability check below. -->
+  <script src="/spiral-loader.js" data-wait-class="ss-checking"></script>
+  <script src="/site-chrome.js" data-part="header"></script>
 
   <main>
+    <div id="shopView">
     <section class="hero" aria-label="Featured collection">
       <div class="hero-copy">
         <span class="eyebrow">The jewellery edit</span>
@@ -58,30 +87,84 @@
     <section class="benefits" aria-label="Shopping benefits">
       <div class="benefit"><span class="benefit-icon">✦</span><span><strong>A little luxury, lovely prices</strong>Everyday-friendly finds</span></div>
       <div class="benefit"><span class="benefit-icon">♡</span><span><strong>Styles for every moment</strong>Fresh designs every week</span></div>
-      <div class="benefit"><span class="benefit-icon">↺</span><span><strong>Easy returns</strong>Shop with peace of mind</span></div>
+      <a class="benefit" href="#returns"><span class="benefit-icon">↺</span><span><strong>Easy returns</strong>Shop with peace of mind</span></a>
     </section>
+
+    <!-- Homepage banner campaign (filled in by promotions.js when one is live) -->
+    <div class="promo-banner-slot" id="promoBannerSlot"></div>
 
     <section aria-labelledby="categoriesTitle">
       <div class="section-heading">
         <div><h2 id="categoriesTitle">Shop jewellery by type</h2><p>Find the finishing touch that feels like you.</p></div>
         <button class="text-link" data-show-all>Shop all jewellery&nbsp; →</button>
       </div>
-      <div class="category-grid">
-        <button class="category-card" data-category="Necklaces"><img src="https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=500&q=80" alt="Gold necklace"><span>Necklaces</span></button>
-        <button class="category-card" data-category="Earrings"><img src="https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?auto=format&fit=crop&w=500&q=80" alt="Statement earrings"><span>Earrings</span></button>
-        <button class="category-card" data-category="Rings"><img src="https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=500&q=80" alt="Gold rings"><span>Rings</span></button>
-        <button class="category-card" data-category="Bracelets"><img src="https://images.unsplash.com/photo-1611591437281-460bfbe1220a?auto=format&fit=crop&w=500&q=80" alt="Delicate bracelet"><span>Bracelets</span></button>
-        <button class="category-card" data-category="Sets"><img src="https://images.unsplash.com/photo-1617038220319-276d3cfab638?auto=format&fit=crop&w=500&q=80" alt="Coordinated jewellery set"><span>Jewellery sets</span></button>
-        <button class="category-card" data-category="Anklets"><img src="https://images.unsplash.com/photo-1630019852942-f89202989a59?auto=format&fit=crop&w=500&q=80" alt="Minimal gold anklet"><span>Anklets</span></button>
-      </div>
+      <!-- Filled in by app.js from the categories chosen in the admin console -->
+      <div class="category-grid" id="categoryGrid"></div>
     </section>
 
     <section id="featured" aria-labelledby="featuredTitle">
       <div class="section-heading">
-        <div><h2 id="featuredTitle">Today’s jewellery picks</h2><p>Beautiful details, made to be worn and loved.</p></div>
+        <div><h2 id="featuredTitle">Today’s jewellery picks</h2><p id="featuredSubtitle">Beautiful details, made to be worn and loved.</p></div>
         <button class="text-link" data-show-all>View all&nbsp; →</button>
       </div>
-      <div class="products" id="productGrid" aria-live="polite"></div>
+
+      <!-- Sort and filters (app.js). They work on top of the search box and the category menu. -->
+      <div class="shop-toolbar">
+        <div class="shop-toolbar-row">
+          <button class="filter-toggle" id="filterToggle" type="button" aria-expanded="false" aria-controls="filterPanel">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>
+            Filters<span class="filter-count" id="filterCount" hidden></span>
+          </button>
+          <div class="active-filters" id="activeFilters" aria-label="Filters in use"></div>
+          <label class="sort-control">
+            <span>Sort by</span>
+            <select id="sortSelect" aria-label="Sort products">
+              <option value="featured">Featured</option>
+              <option value="newest">Newest first</option>
+              <option value="price-asc">Price: low to high</option>
+              <option value="price-desc">Price: high to low</option>
+              <option value="discount">Biggest discount</option>
+              <option value="rating">Top rated</option>
+            </select>
+          </label>
+        </div>
+        <form class="filter-panel" id="filterPanel" hidden>
+          <label class="filter-field">
+            <span>Category</span>
+            <select id="filterCategory"><option value="All">All jewellery</option></select>
+          </label>
+          <fieldset class="filter-field">
+            <legend>Price (₹)</legend>
+            <div class="price-range">
+              <input id="filterMinPrice" type="number" inputmode="numeric" min="0" max="1000000" step="1" placeholder="Min" aria-label="Lowest price in rupees">
+              <span aria-hidden="true">–</span>
+              <input id="filterMaxPrice" type="number" inputmode="numeric" min="0" max="1000000" step="1" placeholder="Max" aria-label="Highest price in rupees">
+            </div>
+            <div class="price-presets" id="pricePresets"></div>
+          </fieldset>
+          <label class="filter-field">
+            <span>Rating</span>
+            <select id="filterRating">
+              <option value="0">Any rating</option>
+              <option value="4.5">4.5 ★ and up</option>
+              <option value="4">4 ★ and up</option>
+              <option value="3">3 ★ and up</option>
+            </select>
+          </label>
+          <fieldset class="filter-field">
+            <legend>Show only</legend>
+            <label class="filter-check"><input id="filterInStock" type="checkbox"> In stock</label>
+            <label class="filter-check"><input id="filterOnSale" type="checkbox"> On sale</label>
+          </fieldset>
+          <div class="filter-panel-actions">
+            <button class="text-link" type="button" data-clear-filters>Clear all</button>
+            <button class="primary-btn" type="submit">Show results</button>
+          </div>
+        </form>
+      </div>
+
+      <p class="results-count" id="resultsCount" role="status" aria-live="polite" hidden></p>
+      <div class="products" id="productGrid"></div>
     </section>
 
     <section class="newsletter">
@@ -91,26 +174,99 @@
         <button type="submit">Count me in</button>
       </form>
     </section>
+    </div>
+
+    <section class="info-page" id="favouritesPage" data-page="favourites" aria-labelledby="favouritesTitle" hidden>
+      <div class="section-heading">
+        <div><h2 id="favouritesTitle">Your favourites</h2><p>Pieces you've saved with the ♡ button.</p></div>
+        <a class="text-link" href="#featured">Back to the shop&nbsp; →</a>
+      </div>
+      <div class="products" id="favouritesGrid"></div>
+    </section>
+
+    <section class="info-page policy-page" id="aboutPage" data-page="about" aria-labelledby="aboutTitle" hidden>
+      <span class="eyebrow">About us</span>
+      <h2 id="aboutTitle">About ShinningStones</h2>
+      <p>ShinningStones is a small online jewellery shop run by Bhavna Sarile. We choose everyday and occasion jewellery — necklaces, earrings, rings, bracelets, sets and anklets — that we would be happy to wear ourselves, and keep prices friendly.</p>
+      <h3>Where your order comes from</h3>
+      <p>Every order is checked and packed by hand in Mumbai, India, and then handed to our delivery partner.</p>
+      <h3>How we sell</h3>
+      <ul>
+        <li>All prices are shown in Indian rupees (₹).</li>
+        <li>You pay by UPI (PhonePe, Google Pay, Paytm or any UPI app) or by Cash on Delivery. No card details are taken on this website. See <a href="#shipping">Shipping &amp; COD</a>.</li>
+        <li>If something isn't right with your order, see our <a href="#returns">Returns &amp; Exchange</a> policy.</li>
+      </ul>
+      <h3>Contact</h3>
+      <p>Email: <a href="mailto:bhavnasarile007@gmail.com">bhavnasarile007@gmail.com</a><br>Phone / WhatsApp: <a href="tel:+919365779227">+91 93657 79227</a><br>Instagram: <a href="https://www.instagram.com/shinning_stones_store/" target="_blank" rel="me noopener">@shinning_stones_store</a><br>Facebook: <a href="https://www.facebook.com/share/1Dq7gwWCbM/" target="_blank" rel="me noopener">ShinningStones</a></p>
+    </section>
+
+    <section class="info-page policy-page" id="shippingPage" data-page="shipping" aria-labelledby="shippingTitle" hidden>
+      <span class="eyebrow">Policy</span>
+      <h2 id="shippingTitle">Shipping &amp; Cash on Delivery</h2>
+      <h3>Where we deliver</h3>
+      <p>We deliver to addresses in India. Please enter a correct 6-digit PIN code and a 10-digit mobile number so the courier can reach you.</p>
+      <h3>Dispatch time</h3>
+      <p>Orders are packed and dispatched within 7–10 working days of being placed.</p>
+      <h3>Delivery time</h3>
+      <p>After dispatch, delivery usually takes 7–10 working days, depending on your location. Remote areas can take longer. Delays caused by the courier, weather or local restrictions are outside our control, but we will help you follow up.</p>
+      <h3>Delivery charge</h3>
+      <p>Delivery is free on every order. There are no delivery or COD charges: you pay only the order total shown in your bag.</p>
+      <h3>UPI payment</h3>
+      <ul>
+        <li>Choose UPI at checkout. After you place the order, pay the amount shown with any UPI app: tap “Open UPI app” on your phone, or scan our QR code.</li>
+        <li>Write your order number in the payment note so we can match your payment.</li>
+        <li>We confirm and dispatch your order once the payment reaches us.</li>
+        <li>If you cancel an order you have already paid for, contact us and we will refund it.</li>
+      </ul>
+      <h3>Cash on Delivery (COD)</h3>
+      <ul>
+        <li>Pay the full order amount in cash to the delivery person when your parcel arrives.</li>
+        <li>Please keep the exact amount ready if you can; delivery staff may not carry change.</li>
+        <li>You need to be signed in with a verified email to place a COD order.</li>
+        <li>You can cancel your order from <em><a href="/orders">Account → Menu</a></em> while its status is still “placed”. Once it is dispatched, it can no longer be cancelled online — please contact us.</li>
+        <li>Please don't place an order you don't intend to accept. If deliveries to an account are refused repeatedly, we may pause COD for that account.</li>
+      </ul>
+      <h3>Questions about your delivery?</h3>
+      <p>Contact us at <a href="mailto:bhavnasarile007@gmail.com">bhavnasarile007@gmail.com</a> or <a href="tel:+919365779227">+91 93657 79227</a> with your order number.</p>
+    </section>
+
+    <section class="info-page policy-page" id="returnsPage" data-page="returns" aria-labelledby="returnsTitle" hidden>
+      <span class="eyebrow">Policy</span>
+      <h2 id="returnsTitle">Returns &amp; Exchange</h2>
+      <h3>Time window</h3>
+      <p>You can ask for a return or exchange within 15 days of receiving your order.</p>
+      <h3>Conditions</h3>
+      <ul>
+        <li>The item must be unused, unworn and in its original packaging, with any tags still attached.</li>
+        <li>For hygiene reasons, earrings and nose pins can only be returned if they arrive damaged or are the wrong item.</li>
+        <li>Please send all parts of a set back together.</li>
+      </ul>
+      <h3>Damaged or wrong item</h3>
+      <ol>
+        <li>Please record a short unboxing video or take clear photos when you open the parcel.</li>
+        <li>Contact us within 3 days of delivery with your order number and the photos or video.</li>
+        <li>Once we confirm the problem, we will send a replacement or arrange a refund, at no extra cost to you.</li>
+      </ol>
+      <h3>How to ask for a return or exchange</h3>
+      <p>Contact us at <a href="mailto:bhavnasarile007@gmail.com">bhavnasarile007@gmail.com</a> or <a href="tel:+919365779227">+91 93657 79227</a> with your order number and the reason. We will reply with the next steps and the return address.</p>
+      <h3>Refunds</h3>
+      <p>Refunds are paid by your original payment method, or by another method you ask for (such as UPI or bank transfer), within 15 working days after we receive and check the returned item.</p>
+    </section>
   </main>
 
-  <footer>
-    <div class="footer-inner">
-      <a class="footer-brand" href="#">jwelforyou.</a>
-      <span>Little details, lots of sparkle. © <span id="year"></span> jwelforyou</span>
-      <div class="footer-links"><a href="#featured">Collections</a><a href="#featured">Returns</a><a href="/admin">Admin panel</a></div>
-    </div>
-  </footer>
+  <script src="/site-chrome.js" data-part="footer"></script>
 
   <dialog class="account-dialog" id="accountDialog" aria-labelledby="accountTitle">
     <div class="account-content">
       <div class="account-header">
         <div>
           <h2 id="accountTitle">Your account</h2>
-          <p class="account-subtitle" id="accountSubtitle">Sign in with Google to place orders and track your jewellery.</p>
+          <p class="account-subtitle" id="accountSubtitle">Sign in with Google or GitHub to place orders and track your jewellery.</p>
         </div>
         <button class="dialog-close" id="closeAccount" type="button" aria-label="Close account dialog">×</button>
       </div>
       <div id="authPane">
+        <div class="oauth-row">
         <button class="google-signin-btn" id="googleSignInBtn" type="button">
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/>
@@ -118,22 +274,144 @@
             <path fill="#FBBC05" d="M5.3 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.3C.5 8.2 0 10 0 12s.5 3.8 1.3 5.4l4-3.1z"/>
             <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.4 0 3.3 2.6 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z"/>
           </svg>
-          <span>Continue with Google</span>
+          <span>Google</span>
         </button>
+        <button class="google-signin-btn github-signin-btn" id="githubSignInBtn" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.6.2 2.9.1 3.2.8.8 1.3 1.9 1.3 3.1 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3"/></svg>
+          <span>GitHub</span>
+        </button>
+        </div>
+        <div class="auth-divider"><span>or use your email</span></div>
+        <form class="account-form email-auth-form" id="emailAuthForm" novalidate>
+          <label id="emailNameField" hidden>Your name
+            <input name="name" type="text" autocomplete="name" maxlength="80" placeholder="Name">
+          </label>
+          <label>Email
+            <input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com">
+          </label>
+          <label id="emailPasswordField">Password
+            <span class="password-wrap">
+              <input name="password" id="emailPasswordInput" type="password" autocomplete="current-password" maxlength="72" placeholder="Your password" aria-describedby="passwordRules">
+              <button class="password-toggle" type="button" data-toggle-password aria-label="Show password" aria-pressed="false">Show</button>
+            </span>
+          </label>
+          <ul class="password-rules" id="passwordRules" aria-live="polite" hidden></ul>
+          <div class="terms-check" id="termsField" hidden>
+            <input type="checkbox" id="termsCheckbox" aria-describedby="termsCheckHint">
+            <label for="termsCheckbox">I have read and agree to the</label>
+            <button class="text-link terms-open-link" id="openTermsLink" type="button">Terms &amp; Conditions</button>
+            <span class="visually-hidden" id="termsCheckHint">Opens the Terms and Conditions to read and accept.</span>
+          </div>
+          <button class="primary-btn account-submit" id="emailAuthSubmit" type="submit">Sign in</button>
+          <div class="auth-links">
+            <button class="text-link" id="forgotPasswordLink" type="button">Forgot password?</button>
+            <button class="text-link" id="toggleAuthModeLink" type="button">New here? Create an account</button>
+          </div>
+        </form>
         <p class="auth-error" id="accountError" role="alert" aria-live="polite" style="margin-top: 12px;"></p>
-        <p class="account-disclaimer">Sign in with your Google account to save your delivery orders and track fulfillment status.</p>
+        <p class="auth-success" id="accountNotice" role="status" aria-live="polite"></p>
+        <p class="account-disclaimer">Sign in to save your delivery orders, track fulfillment status and write reviews. By continuing with Google or GitHub you agree to our <a class="text-link" href="/terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a class="text-link" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
+      </div>
+      <div class="verify-panel" id="verifyPanel" hidden>
+        <p id="verifyMessage">We've sent a verification link to your email. Click it, then come back here.</p>
+        <div class="account-actions-row">
+          <button class="primary-btn" id="verifyDoneBtn" type="button">I've verified my email</button>
+          <button class="sign-out-button" id="verifyResendBtn" type="button">Resend email</button>
+          <button class="sign-out-button" id="verifySignOutBtn" type="button">Sign out</button>
+        </div>
       </div>
       <div class="signed-in-panel" id="signedInPanel" hidden>
-        <p id="signedInMessage"></p>
-        <div class="account-actions-row">
-          <a class="primary-btn" id="openAdminConsoleLink" href="/admin" hidden>Open admin console</a>
-          <button class="sign-out-button" id="signOutButton" type="button">Sign out</button>
-        </div>
-        <div class="my-orders-section">
-          <h3>Your orders</h3>
-          <div class="my-orders-list" id="myOrdersList"></div>
+        <p class="inactive-notice" id="inactiveNotice" hidden>Your account is currently inactive, so you can't place orders or write reviews. Please contact the store for help.</p>
+
+        <!-- Account home: links to the Settings (/settings) and Menu (/orders) pages -->
+        <div class="account-view" id="accountHomeView">
+          <p class="signed-in-message" id="signedInMessage"></p>
+          <div class="account-tiles">
+            <a class="account-tile" id="openSettingsBtn" href="/settings">
+              <span class="account-tile-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+              </span>
+              <span class="account-tile-text">
+                <strong>Settings</strong>
+                <span>Name, phone number &amp; address</span>
+              </span>
+              <span class="account-tile-arrow" aria-hidden="true">›</span>
+            </a>
+            <a class="account-tile" id="openMenuBtn" href="/orders">
+              <span class="account-tile-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+              </span>
+              <span class="account-tile-text">
+                <strong>Menu</strong>
+                <span>Your orders, status, ratings &amp; reorder</span>
+              </span>
+              <span class="account-tile-arrow" aria-hidden="true">›</span>
+            </a>
+          </div>
+          <div class="account-actions-row">
+            <a class="primary-btn" id="openAdminConsoleLink" href="admin.html" hidden>Open admin console</a>
+            <button class="sign-out-button" id="signOutButton" type="button">Sign out</button>
+          </div>
         </div>
       </div>
+    </div>
+  </dialog>
+  <dialog class="account-dialog terms-dialog" id="termsDialog" aria-labelledby="termsDialogTitle">
+    <div class="account-content">
+      <div class="account-header">
+        <div>
+          <h2 id="termsDialogTitle">Terms &amp; Conditions</h2>
+          <p class="account-subtitle">Please read these terms before creating your account.</p>
+        </div>
+        <button class="dialog-close" id="closeTermsDialog" type="button" aria-label="Close terms">×</button>
+      </div>
+      <div class="terms-text" id="termsText" tabindex="0" aria-label="Terms and Conditions text">
+        <p>By creating a ShinningStones account you agree that:</p>
+        <ol>
+          <li>The details you give us (name, email, delivery address and phone) are accurate and yours to share.</li>
+          <li>You are responsible for keeping your password private and for orders placed from your account.</li>
+          <li>Prices, stock and offers can change without notice. An order is confirmed only after we accept it.</li>
+          <li>Cash on Delivery orders must be paid in full when delivered. Repeatedly refused deliveries may lead to your account being suspended.</li>
+          <li>Returns and exchanges follow the store's returns policy shown on the website at the time of purchase.</li>
+          <li>Reviews you post must be honest and must not contain abusive, misleading or unlawful content. We may remove reviews that break these rules.</li>
+          <li>We use your information only to run your account and deliver your orders, and we do not sell it. You can ask us to delete your account at any time. See our <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</li>
+          <li>We may update these terms. If we do, we will ask you to accept the new version.</li>
+        </ol>
+        <p>This is a summary. Read the full <a href="/terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</p>
+      </div>
+      <p class="terms-status" id="termsScrollHint" aria-live="polite">Scroll to the end to continue.</p>
+      <div class="terms-actions">
+        <button class="sign-out-button" id="termsDeclineBtn" type="button">Decline</button>
+        <button class="primary-btn" id="termsAgreeBtn" type="button" disabled>I agree</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog class="account-dialog" id="newPasswordDialog" aria-labelledby="newPasswordTitle">
+    <div class="account-content">
+      <div class="account-header">
+        <div>
+          <h2 id="newPasswordTitle">Choose a new password</h2>
+          <p class="account-subtitle">You followed a password reset link. Pick a new password for your account.</p>
+        </div>
+        <button class="dialog-close" id="closeNewPassword" type="button" aria-label="Close">×</button>
+      </div>
+      <form class="account-form email-auth-form" id="newPasswordForm" novalidate>
+        <label>New password
+          <span class="password-wrap">
+            <input name="password" id="newPasswordInput" type="password" autocomplete="new-password" required maxlength="72" placeholder="Choose a strong password" aria-describedby="newPasswordRules">
+            <button class="password-toggle" type="button" data-toggle-password aria-label="Show password" aria-pressed="false">Show</button>
+          </span>
+        </label>
+        <ul class="password-rules" id="newPasswordRules" aria-live="polite"></ul>
+        <label>Repeat new password
+          <span class="password-wrap">
+            <input name="confirm" type="password" autocomplete="new-password" required maxlength="72">
+            <button class="password-toggle" type="button" data-toggle-password aria-label="Show password" aria-pressed="false">Show</button>
+          </span>
+        </label>
+        <button class="primary-btn account-submit" type="submit">Save new password</button>
+      </form>
+      <p class="auth-error" id="newPasswordError" role="alert" aria-live="polite" style="margin-top: 12px;"></p>
     </div>
   </dialog>
 
@@ -142,18 +420,43 @@
       <div class="account-header">
         <div>
           <h2 id="cartTitle">Your bag</h2>
-          <p class="account-subtitle">Review your jewellery and enter delivery details.</p>
+          <p class="account-subtitle" id="cartSubtitle">Review your jewellery and enter delivery details.</p>
         </div>
         <button class="dialog-close" id="closeCart" type="button" aria-label="Close bag">×</button>
       </div>
       <div class="cart-lines" id="cartLines"></div>
-      <div class="cart-summary"><span>Total</span><span id="cartTotal">₹0</span></div>
+      <div class="cart-summary cart-breakdown" id="cartSummary">
+        <div class="cart-summary-row"><span>Items</span><span id="cartSubtotal">₹0</span></div>
+        <div class="cart-summary-row"><span>Delivery</span><span id="cartDelivery">Free</span></div>
+        <p class="cart-delivery-hint" id="cartDeliveryHint" aria-live="polite"></p>
+        <div class="cart-summary-row cart-discount-row" id="cartDiscountRow" hidden><span id="cartDiscountLabel">Promo code</span><span id="cartDiscount">−₹0</span></div>
+        <form class="promo-form" id="promoForm" novalidate>
+          <label class="promo-label" for="promoInput">Promo code</label>
+          <div class="promo-row" id="promoEntry">
+            <input id="promoInput" name="promo" type="text" maxlength="32" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter code" aria-describedby="promoMessage">
+            <button class="secondary-btn promo-apply" id="promoApplyBtn" type="submit">Apply</button>
+          </div>
+          <div class="promo-applied" id="promoApplied" hidden>
+            <span><strong id="promoAppliedCode"></strong> · <span id="promoAppliedLabel"></span></span>
+            <button class="text-link" id="promoRemoveBtn" type="button">Remove</button>
+          </div>
+          <p class="promo-message" id="promoMessage" aria-live="polite"></p>
+        </form>
+        <div class="cart-summary-row cart-summary-total"><span>Total</span><span id="cartTotal">₹0</span></div>
+      </div>
       <div class="checkout-auth-box" id="checkoutAuthBox" hidden>
-        <p>Sign in with your Google account to confirm your Cash on Delivery order and track its status.</p>
-        <button class="google-signin-btn" id="checkoutSignInBtn" type="button">Sign in with Google</button>
+        <p>Checking out as a guest — no account needed. Or sign in to use promo codes, save your address and track your orders.</p>
+        <div class="oauth-row">
+          <button class="google-signin-btn" id="checkoutSignInBtn" type="button">Sign in with Google</button>
+          <button class="google-signin-btn github-signin-btn" id="checkoutGithubSignInBtn" type="button">Sign in with GitHub</button>
+        </div>
+        <button class="text-link" id="checkoutEmailSignInBtn" type="button">Sign in with email instead</button>
       </div>
       <form class="account-form checkout-form" id="checkoutForm">
         <div class="checkout-fields">
+          <label class="full-width" id="guestEmailField" hidden>Email
+            <input name="email" type="email" autocomplete="email" maxlength="254" placeholder="For your order confirmation">
+          </label>
           <label class="full-width">Full name
             <input name="name" type="text" autocomplete="name" required minlength="2" maxlength="80" placeholder="Name for delivery">
           </label>
@@ -161,7 +464,8 @@
             <input name="phone" type="tel" autocomplete="tel" inputmode="numeric" pattern="[6-9][0-9]{9}" title="Enter a 10-digit Indian mobile number" required maxlength="10" placeholder="10-digit mobile number">
           </label>
           <label>PIN code
-            <input name="pincode" type="text" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{6}" title="Enter a 6-digit PIN code" required maxlength="6" placeholder="6-digit PIN code">
+            <input name="pincode" type="text" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{6}" title="Enter a 6-digit PIN code" required maxlength="6" placeholder="6-digit PIN code" aria-describedby="pincodeStatus">
+            <span class="pincode-status" id="pincodeStatus" aria-live="polite" hidden></span>
           </label>
           <label class="full-width">Address
             <textarea name="address" autocomplete="street-address" required minlength="10" maxlength="300" placeholder="House number, street, area"></textarea>
@@ -173,16 +477,89 @@
             <input name="state" type="text" autocomplete="address-level1" required minlength="2" maxlength="60" placeholder="State">
           </label>
         </div>
-        <div class="cod-choice" id="codChoiceBox"><strong>Payment: Cash on Delivery</strong>Pay in cash when your order arrives.</div>
-        <p class="checkout-note">Your order is saved securely in the store database and queued for delivery.</p>
+        <label class="save-address-check" id="saveAddressField">
+          <input type="checkbox" name="saveAddress" id="saveAddressCheckbox" checked>
+          <span id="saveAddressLabel">Save as my default address</span>
+        </label>
+        <fieldset class="payment-choice">
+          <legend>Payment</legend>
+          <label class="payment-option">
+            <input type="radio" name="paymentMethod" value="UPI" checked>
+            <span><strong>UPI</strong>Pay now with PhonePe, Google Pay, Paytm or any UPI app.</span>
+          </label>
+          <label class="payment-option" id="codOption">
+            <input type="radio" name="paymentMethod" value="Cash on Delivery">
+            <span><strong>Cash on Delivery</strong><span id="codOptionText">Pay in cash when your order arrives.</span></span>
+          </label>
+        </fieldset>
+        <p class="checkout-note">Your order is saved securely in the store database and queued for delivery. For UPI, the payment details appear after you place the order.</p>
         <p class="checkout-message" id="checkoutMessage" role="alert" aria-live="polite"></p>
         <button class="primary-btn account-submit" id="placeOrderButton" type="submit">Place order</button>
       </form>
     </div>
   </dialog>
 
+  <dialog class="account-dialog product-dialog" id="productDetailDialog" aria-labelledby="productDetailTitle">
+    <div class="checkout-content">
+      <div class="account-header">
+        <div>
+          <h2 id="productDetailTitle">Product</h2>
+          <p class="account-subtitle" id="productDetailSubtitle"></p>
+        </div>
+        <button class="dialog-close" id="closeProductDetail" type="button" aria-label="Close product details">×</button>
+      </div>
+      <div class="product-detail-body">
+        <div class="product-gallery">
+          <img id="productDetailMainImg" alt="" referrerpolicy="no-referrer">
+          <div class="product-thumbs" id="productDetailThumbs"></div>
+        </div>
+        <div class="product-detail-info">
+          <div class="product-meta" id="productDetailPrice"></div>
+          <p class="product-description" id="productDetailDescription"></p>
+          <div id="productDetailStock"></div>
+          <div class="buy-actions">
+            <button class="add-to-bag" id="productDetailAddBtn" type="button">Add to bag</button>
+            <button class="buy-now" id="productDetailBuyBtn" type="button">Buy now</button>
+          </div>
+        </div>
+      </div>
+      <section class="reviews-section" aria-labelledby="reviewsHeading">
+        <h3 id="reviewsHeading">Customer reviews</h3>
+        <div id="productReviewsList"></div>
+        <div id="reviewFormBox"></div>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog class="account-dialog upi-dialog" id="upiPayDialog" aria-labelledby="upiPayTitle">
+    <div class="account-content">
+      <div class="account-header">
+        <div>
+          <h2 id="upiPayTitle">Pay with UPI</h2>
+          <p class="account-subtitle" id="upiPaySubtitle"></p>
+        </div>
+        <button class="dialog-close" id="closeUpiPay" type="button" aria-label="Close UPI payment">×</button>
+      </div>
+      <div class="upi-amount"><span>Amount to pay</span><strong id="upiPayAmount">₹0</strong></div>
+      <a class="primary-btn upi-app-btn" id="upiPayLink" href="#">Open UPI app</a>
+      <p class="upi-hint">On your phone, this opens PhonePe, Google Pay, Paytm or another UPI app with the amount and order number filled in.</p>
+      <div class="auth-divider"><span>or scan the QR code</span></div>
+      <img class="upi-qr" src="upi-qr.jpg" width="831" height="825" alt="UPI QR code to pay ShinningStones" loading="lazy">
+      <div class="upi-id-row">
+        <span>UPI ID</span>
+        <code id="upiIdText"></code>
+        <button class="secondary-btn" id="copyUpiIdBtn" type="button">Copy</button>
+      </div>
+      <p class="upi-hint">When you scan or pay to the UPI ID, enter <strong id="upiPayAmountNote">₹0</strong> and write <strong id="upiPayOrderNote"></strong> in the note.</p>
+      <p class="checkout-note">We confirm your order once the payment reaches us. Already paid? You can close this window. You can open these details again from Account → Menu.</p>
+      <button class="sign-out-button" id="upiPayDoneBtn" type="button">Done</button>
+    </div>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/app.js"></script>
+  <script src="hero-particles.js" defer></script>
+  <script type="module" src="app.js"></script>
+  <script src="theme.js" defer></script>
 </body>
 </html>
