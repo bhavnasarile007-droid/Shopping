@@ -22,6 +22,7 @@ const SITE_FILES = [
   "settings.html",
   "orders.html",
   "google0a513683fdd39370.html",
+  "19560da882ae43ef85ea28acd20f1039.txt",
   "styles.css",
   "admin.css",
   "site-chrome.js",
