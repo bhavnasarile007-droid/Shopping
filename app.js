@@ -2138,10 +2138,79 @@ document.getElementById("closeNewPassword").addEventListener("click", () => {
 
 // ---------- Product details, photos and reviews ----------
 
+function removeProductSchema() {
+  document.getElementById("product-schema")?.remove();
+}
+
+function updateProductSchema(product) {
+  if (!product) {
+    removeProductSchema();
+    return;
+  }
+
+  const schema = { "@type": "Product" };
+  if (typeof product.name === "string" && product.name.trim()) {
+    schema.name = product.name.trim();
+  }
+
+  const photos = productPhotos(product);
+  if (photos[0]) schema.image = photos[0];
+
+  if (typeof product.description === "string" && product.description.trim()) {
+    schema.description = product.description.trim();
+  }
+
+  const priceValue = Number(String(product.price ?? "").replace(/[₹,\s]/g, ""));
+  if (product.price !== null && product.price !== undefined && Number.isFinite(priceValue)) {
+    let shareUrl = "https://sternes.app/";
+    for (const field of ["shareUrl", "shareableUrl", "url"]) {
+      const candidate = typeof product[field] === "string" ? product[field].trim() : "";
+      if (candidate) {
+        try {
+          const absolute = new URL(candidate, "https://sternes.app/");
+          if (absolute.protocol === "https:" || absolute.protocol === "http:") {
+            shareUrl = absolute.href;
+            break;
+          }
+        } catch {}
+      }
+    }
+    if (shareUrl === "https://sternes.app/" && product.id) {
+      shareUrl = `https://sternes.app/?product=${encodeURIComponent(String(product.id))}`;
+    }
+
+    const offer = {
+      "@type": "Offer",
+      "url": shareUrl,
+      "priceCurrency": "INR",
+      "price": priceValue
+    };
+    if (product.stock !== null && product.stock !== undefined && String(product.stock).trim() !== "") {
+      const stock = Number(product.stock);
+      if (Number.isFinite(stock)) {
+        offer.availability = stock > 0
+          ? "https://schema.org/InStock"
+          : "https://schema.org/OutOfStock";
+      }
+    }
+    schema.offers = offer;
+  }
+
+  let script = document.getElementById("product-schema");
+  if (!script) {
+    script = document.createElement("script");
+    script.type = "application/ld+json";
+    script.id = "product-schema";
+    document.head.appendChild(script);
+  }
+  script.textContent = JSON.stringify(schema);
+}
+
 function openProductDetail(productId) {
   const product = products.find(p => p.id === productId);
   if (!product) return;
   openProductId = productId;
+  updateProductSchema(product);
   const photos = productPhotos(product);
   const mainImg = document.getElementById("productDetailMainImg");
   mainImg.src = photos[0] || "";
@@ -2272,6 +2341,7 @@ async function renderReviewForm(product) {
 document.getElementById("closeProductDetail").addEventListener("click", () => productDetailDialog.close());
 productDetailDialog.addEventListener("close", () => {
   openProductId = null;
+  removeProductSchema();
 });
 productDetailDialog.addEventListener("click", async event => {
   if (event.target === productDetailDialog) {
