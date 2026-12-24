@@ -15,6 +15,11 @@ to = "/terms.html"
 status = 200
 
 [[redirects]]
+from = "/404"
+to = "/404.html"
+status = 200
+
+[[redirects]]
 from = "/settings"
 to = "/settings.html"
 status = 200
@@ -37,8 +42,26 @@ status = 301
 force = true
 
 [[redirects]]
+from = "/orders.html"
+to = "/orders"
+status = 301
+force = true
+
+[[redirects]]
+from = "/settings.html"
+to = "/settings"
+status = 301
+force = true
+
+[[redirects]]
 from = "/index.html"
 to = "/"
+status = 301
+force = true
+
+[[redirects]]
+from = "/404.html"
+to = "/404"
 status = 301
 force = true
 
