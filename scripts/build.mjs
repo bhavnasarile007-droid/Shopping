@@ -94,12 +94,96 @@ const PAGES = [
   { path: "/terms", file: "terms.html", changefreq: "yearly", priority: "0.3" }
 ];
 
+function configuredValue(name, source) {
+  const match = source.match(new RegExp(`export\\s+const\\s+${name}\\s*=\\s*("(?:\\\\.|[^"\\\\])*")`));
+  return match ? JSON.parse(match[1]) : "";
+}
+
+async function fetchPublicProducts() {
+  const config = readFileSync(join(root, "supabase-config.js"), "utf8");
+  const supabaseUrl = (process.env.SUPABASE_URL || configuredValue("SUPABASE_URL", config)).replace(/\/+$/, "");
+  const anonKey = process.env.SUPABASE_ANON_KEY || configuredValue("SUPABASE_ANON_KEY", config);
+  if (!supabaseUrl || !anonKey) throw new Error("Supabase public URL or anon key is missing");
+
+  const endpoint = new URL("/rest/v1/products", supabaseUrl);
+  endpoint.searchParams.set("select", "*");
+  endpoint.searchParams.set("active", "eq.true");
+  endpoint.searchParams.set("order", "name.asc,id.asc");
+
+  const products = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const response = await fetch(endpoint, {
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
+        Range: `${offset}-${offset + pageSize - 1}`
+      },
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) throw new Error(`Supabase returned HTTP ${response.status}`);
+    const page = await response.json();
+    if (!Array.isArray(page)) throw new Error("Supabase returned an invalid product list");
+    products.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return products;
+}
+
+function productUrl(product, baseUrl) {
+  if (product?.id === null || product?.id === undefined || String(product.id) === "") return "";
+  const url = new URL("/", baseUrl);
+  url.searchParams.set("product", String(product.id));
+  return url.href;
+}
+
+function productImageUrl(product, baseUrl) {
+  const raw = typeof product?.image === "string" ? product.image.trim() : "";
+  if (!raw) return "";
+  if (/^photo-[a-zA-Z0-9-]+$/.test(raw)) {
+    return `https://images.unsplash.com/${raw}?auto=format&fit=crop&w=700&q=80`;
+  }
+  try {
+    const url = new URL(raw, baseUrl);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function productPrice(product) {
+  if (product?.price === null || product?.price === undefined || String(product.price).trim() === "") return null;
+  const price = typeof product.price === "number"
+    ? product.price
+    : Number(String(product.price).replace(/[₹,\s]/g, ""));
+  return Number.isFinite(price) ? price : null;
+}
+
+function productLastModified(product, buildDate) {
+  const value = product?.updated_at || product?.updatedAt;
+  if (!value) return buildDate;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? buildDate : date.toISOString().slice(0, 10);
+}
+
+function jsonForHtml(value) {
+  return JSON.stringify(value).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+}
+
 function lastModified(file) {
   try {
     const iso = execFileSync("git", ["log", "-1", "--format=%cI", "--", file], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     if (iso) return iso.slice(0, 10);
   } catch {}
   return statSync(join(root, file)).mtime.toISOString().slice(0, 10);
+}
+
+let products = null;
+try {
+  products = await fetchPublicProducts();
+  console.log(`Fetched ${products.length} active products from Supabase for SEO.`);
+} catch (error) {
+  console.warn(`Could not fetch Supabase products for SEO; keeping the page-only sitemap and omitting the static ItemList. ${error.message}`);
 }
 
 const robots = isPreview
@@ -117,13 +201,52 @@ const robots = isPreview
 writeFileSync(join(out, "robots.txt"), robots);
 
 // Link previews need the full address of the preview image.
-if (siteUrl && !seoOnly) {
+if (!seoOnly) {
   const indexOut = join(out, "index.html");
-  writeFileSync(indexOut, readFileSync(indexOut, "utf8")
-    .replace('content="og-image.png"', `content="${siteUrl}/og-image.png"`)
-    // Structured data (JSON-LD) wants full addresses for the store and its logo.
-    .replace('"url": "/"', `"url": "${siteUrl}/"`)
-    .replace('"logo": "/logo.png"', `"logo": "${siteUrl}/logo.png"`));
+  let indexHtml = readFileSync(indexOut, "utf8");
+  if (siteUrl) {
+    indexHtml = indexHtml
+      .replace('content="og-image.png"', `content="${siteUrl}/og-image.png"`)
+      // Structured data (JSON-LD) wants full addresses for the store and its logo.
+      .replace('"url": "/"', `"url": "${siteUrl}/"`)
+      .replace('"logo": "/logo.png"', `"logo": "${siteUrl}/logo.png"`);
+  }
+  if (products) {
+    const canonical = indexHtml.match(/<link\s+rel="canonical"\s+href="([^"]+)"/i)?.[1];
+    const seoBase = new URL("/", siteUrl || canonical).href;
+    const itemList = {
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      itemListElement: products.slice(0, 50).map((product, index) => {
+        const item = { "@type": "Product" };
+        if (typeof product.name === "string" && product.name.trim()) item.name = product.name.trim();
+        const image = productImageUrl(product, seoBase);
+        if (image) item.image = image;
+        const price = productPrice(product);
+        const url = productUrl(product, seoBase);
+        if (price !== null && url) {
+          item.offers = {
+            "@type": "Offer",
+            url,
+            priceCurrency: "INR",
+            price
+          };
+          if (product.stock !== null && product.stock !== undefined && String(product.stock).trim() !== "") {
+            const stock = Number(product.stock);
+            if (Number.isFinite(stock)) {
+              item.offers.availability = stock > 0
+                ? "https://schema.org/InStock"
+                : "https://schema.org/OutOfStock";
+            }
+          }
+        }
+        return { "@type": "ListItem", position: index + 1, item };
+      })
+    };
+    const script = `  <script type="application/ld+json">${jsonForHtml(itemList)}</script>\n`;
+    indexHtml = indexHtml.replace("</head>", `${script}</head>`);
+  }
+  writeFileSync(indexOut, indexHtml);
 }
 
 if (siteUrl) {
@@ -135,10 +258,26 @@ if (siteUrl) {
     `    <changefreq>${p.changefreq}</changefreq>`,
     `    <priority>${p.priority}</priority>`,
     "  </url>"
-  ].join("\n")).join("\n");
+  ].join("\n"));
+  if (products) {
+    const imageBase = new URL("/", siteUrl).href;
+    const buildDate = new Date().toISOString().slice(0, 10);
+    for (const product of products) {
+      const loc = productUrl(product, imageBase);
+      if (!loc) continue;
+      const image = productImageUrl(product, imageBase);
+      urls.push([
+        "  <url>",
+        `    <loc>${xmlEscape(loc)}</loc>`,
+        `    <lastmod>${productLastModified(product, buildDate)}</lastmod>`,
+        ...(image ? ["    <image:image>", `      <image:loc>${xmlEscape(image)}</image:loc>`, "    </image:image>"] : []),
+        "  </url>"
+      ].join("\n"));
+    }
+  }
   writeFileSync(join(out, "sitemap.xml"),
-    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
-  console.log(`Wrote robots.txt and sitemap.xml for ${siteUrl}${isPreview ? " (preview: indexing blocked)" : ""}`);
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.join("\n")}\n</urlset>\n`);
+  console.log(`Wrote robots.txt and sitemap.xml for ${siteUrl}${isPreview ? " (preview: indexing blocked)" : ""}${products ? ` with ${products.length} active products` : ""}`);
 } else {
   console.warn("No SITE_URL / URL / VERCEL_PROJECT_PRODUCTION_URL set: wrote robots.txt without a sitemap. Set SITE_URL=https://your-domain to generate sitemap.xml.");
 }
