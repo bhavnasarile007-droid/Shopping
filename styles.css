@@ -1100,7 +1100,7 @@ a.benefit:hover strong { color: var(--blue-dark); }
 .info-page { min-height: 50vh; }
 .info-page[hidden] { display: none; }
 .policy-page { max-width: 760px; color: #4b4352; font-size: 14px; line-height: 1.7; }
-.policy-page h2 {
+.policy-page h1, .policy-page h2 {
   margin: 10px 0 18px;
   color: var(--ink);
   font-family: Georgia, "Times New Roman", serif;
