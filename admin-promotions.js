@@ -81,7 +81,7 @@ const TEMPLATES = {
     blurb: "A soft welcome for first-time visitors, in the store's own blues.",
     content: {
       discountText: "10% off", headline: "A little welcome gift", subheading: "Your first order, made sweeter",
-      description: "Use this code at checkout on your first ShinningStones order.", showCoupon: true,
+      description: "Use this code at checkout on your first Sternes order.", showCoupon: true,
       imageUrl: "", primaryText: "Apply to my bag", primaryLink: "apply-coupon", secondaryText: "No thanks", secondaryLink: ""
     },
     design: {

@@ -1552,7 +1552,7 @@ function copyText(text, label) {
 
 function codesFileName(c) {
   const slug = String(c?.name || "campaign").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "campaign";
-  return `shinningstones-codes-${slug}.csv`;
+  return `Sternes-codes-${slug}.csv`;
 }
 
 document.getElementById("closeCodesDialog").addEventListener("click", () => codesDialog.close());
@@ -2805,7 +2805,7 @@ function downloadCsv(filename, headers, rows) {
 document.getElementById("exportOrdersCsvBtn").addEventListener("click", async () => {
   await ensureData(["orders"]);
   downloadCsv(
-    "shinningstones-orders.csv",
+    "Sternes-orders.csv",
     ["Order Number", "Status", "Payment", "Customer", "Phone", "Email", "Address", "City", "State", "PIN", "Items", "Promo Code", "Discount INR", "Total INR", "Created At"],
     state.orders.map(o => [
       o.orderNumber,
@@ -2831,7 +2831,7 @@ document.getElementById("exportOrdersCsvBtn").addEventListener("click", async ()
 document.getElementById("exportInventoryCsvBtn").addEventListener("click", async () => {
   await ensureData(["products"]);
   downloadCsv(
-    "shinningstones-inventory.csv",
+    "Sternes-inventory.csv",
     ["Product ID", "Name", "SKU", "Category", "Price INR", "MRP INR", "Stock", "Visible", "Rating", "Reviews", "Badge"],
     state.products.map(p => [
       p.id, p.name, p.sku, p.category, p.price, p.oldPrice, p.stock,
@@ -2844,7 +2844,7 @@ document.getElementById("exportInventoryCsvBtn").addEventListener("click", async
 document.getElementById("exportSubscribersCsvBtn").addEventListener("click", async () => {
   await ensureData(["subscribers"]);
   downloadCsv(
-    "shinningstones-subscribers.csv",
+    "Sternes-subscribers.csv",
     ["Email", "Status", "Subscribed At"],
     state.subscribers.map(s => [s.email, s.status, formatDateTime(s.createdAt)])
   );

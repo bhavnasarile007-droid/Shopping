@@ -435,7 +435,7 @@ async function openAccountDialog() {
     accountTitle.textContent = `Hello, ${name}`;
     accountSubtitle.textContent = currentIsAdmin
       ? "Signed in with Store Administrator access."
-      : "Signed in to your ShinningStones account.";
+      : "Signed in to your Sternes account.";
     document.getElementById("signedInMessage").textContent = `Signed in as ${currentUser.email}.`;
     document.getElementById("inactiveNotice").hidden = !isAccountInactive();
     openAdminConsoleLink.hidden = !currentIsAdmin;
@@ -1302,7 +1302,7 @@ function showRoute() {
   document.querySelectorAll("[data-page]").forEach(section => {
     section.hidden = section.dataset.page !== page;
   });
-  document.title = page ? `${PAGE_TITLES[page]} — ShinningStones` : SHOP_TITLE;
+  document.title = page ? `${PAGE_TITLES[page]} — Sternes` : SHOP_TITLE;
   if (page) {
     if (page === "favourites") renderFavourites();
     window.scrollTo({ top: 0 });
@@ -2211,7 +2211,7 @@ async function loadProductReviews(product) {
               <span class="review-date">${escapeHtml(formatDateTime(r.createdAt))}</span>
             </div>
             <p>${escapeHtml(r.comment)}</p>
-            ${r.adminReply ? `<div class="review-reply"><strong>ShinningStones replied:</strong> ${escapeHtml(r.adminReply)}</div>` : ""}
+            ${r.adminReply ? `<div class="review-reply"><strong>Sternes replied:</strong> ${escapeHtml(r.adminReply)}</div>` : ""}
           </article>`).join("")
       : `<div class="cart-empty">No reviews yet. Be the first to share your thoughts!</div>`;
   } catch (error) {

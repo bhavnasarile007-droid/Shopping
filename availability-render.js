@@ -182,7 +182,7 @@ export function renderAvailability(root, data, { preview = false, onSubscribe, o
 
   const logo = el(doc, "img", `av-logo${c.logoUrl ? "" : " av-logo-default"}`);
   logo.src = c.logoUrl || "logo.png";
-  logo.alt = "ShinningStones";
+  logo.alt = "Sternes";
   logo.width = 640;
   logo.height = 473;
   main.append(logo);
@@ -304,7 +304,7 @@ export function renderAvailability(root, data, { preview = false, onSubscribe, o
   const socials = SOCIAL_NETWORKS.filter(([key]) => c.social[key]);
   if (socials.length) {
     const nav = el(doc, "nav", "av-social");
-    nav.setAttribute("aria-label", "ShinningStones on social media");
+    nav.setAttribute("aria-label", "Sternes on social media");
     for (const [key, label] of socials) {
       const a = el(doc, "a", "av-social-link");
       a.href = c.social[key];
@@ -331,7 +331,7 @@ export function renderAvailability(root, data, { preview = false, onSubscribe, o
   page.append(shell);
 
   const footer = el(doc, "footer", "av-footer");
-  footer.append(el(doc, "span", "", `© ${new Date().getFullYear()} ShinningStones`));
+  footer.append(el(doc, "span", "", `© ${new Date().getFullYear()} Sternes`));
   for (const [href, label] of [["/privacy", "Privacy Policy"], ["/terms", "Terms of Service"]]) {
     const a = el(doc, "a", "", label);
     a.href = href;
