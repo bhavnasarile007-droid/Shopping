@@ -627,7 +627,7 @@ function renderOverview() {
         </thead>
         <tbody>
           ${recent.map(order => `
-            <tr>
+            <tr class="${order.paymentMethod === "Razorpay" && order.paymentStatus === "pending" ? "payment-pending-row" : ""}">
               <td>
                 <div class="product-cell">
                   ${orderThumbs(order)}
@@ -641,7 +641,7 @@ function renderOverview() {
                 <div class="cell-main">${escapeHtml(order.customerName)}</div>
                 <div class="cell-sub">${escapeHtml(order.customerCity)} · ${escapeHtml(String(order.itemsCount))} items</div>
               </td>
-              <td>${paymentBadge(order)}</td>
+              <td>${paymentBadge(order)}<br>${paymentStatusBadge(order)}</td>
               <td><span class="status-text status-${escapeHtml(order.status)}">${escapeHtml(order.status)}</span></td>
               <td class="num"><strong>${escapeHtml(formatInr(order.total))}</strong></td>
               <td class="num"><button class="btn-xs" type="button" data-view-order="${escapeHtml(order.id)}">Manage</button></td>
@@ -685,15 +685,33 @@ function renderOverview() {
   }
 }
 
-/** "UPI" or "Cash on Delivery" (orders from before UPI have no other value). */
+/** The recorded payment method (orders from before UPI have no other value). */
 function paymentOf(order) {
-  return order.paymentMethod === "UPI" ? "UPI" : "Cash on Delivery";
+  return ["Razorpay", "UPI"].includes(order.paymentMethod) ? order.paymentMethod : "Cash on Delivery";
 }
 
-/** A small UPI / COD badge for order lists. */
+/** A small payment-method badge for order lists. */
 function paymentBadge(order) {
-  const upi = paymentOf(order) === "UPI";
-  return `<span class="payment-badge ${upi ? "payment-upi" : "payment-cod"}" title="${upi ? "Paid by UPI — check it arrived before confirming" : "Cash on Delivery"}">${upi ? "UPI" : "COD"}</span>`;
+  const method = paymentOf(order);
+  const className = method === "UPI" ? "payment-upi" : method === "Razorpay" ? "payment-razorpay" : "payment-cod";
+  const title = method === "UPI" ? "Paid by UPI — check it arrived before confirming"
+    : method === "Razorpay" ? "Payment processed online by Razorpay"
+    : "Cash on Delivery";
+  return `<span class="payment-badge ${className}" title="${title}">${method === "Cash on Delivery" ? "COD" : escapeHtml(method)}</span>`;
+}
+
+function paymentStatusBadge(order) {
+  const status = ["paid", "pending", "failed", "refunded"].includes(order.paymentStatus)
+    ? order.paymentStatus
+    : "unknown";
+  const label = {
+    paid: "Paid",
+    pending: "Payment pending",
+    failed: "Payment failed",
+    refunded: "Refunded",
+    unknown: "Payment status unavailable"
+  }[status];
+  return `<span class="payment-state-badge payment-state-${status}">${label}</span>`;
 }
 
 function renderOrdersTable() {
@@ -736,7 +754,7 @@ function renderOrdersTable() {
       </thead>
       <tbody>
         ${filtered.map(order => `
-          <tr>
+          <tr class="${order.paymentMethod === "Razorpay" && order.paymentStatus === "pending" ? "payment-pending-row" : ""}">
             <td>
               <div class="cell-main">${escapeHtml(order.orderNumber)}</div>
               <div class="cell-sub">${escapeHtml(formatDateTime(order.createdAt))}</div>
@@ -754,7 +772,7 @@ function renderOrdersTable() {
                 </div>
               </div>
             </td>
-            <td>${paymentBadge(order)}</td>
+            <td>${paymentBadge(order)}<br>${paymentStatusBadge(order)}</td>
             <td><span class="status-text status-${escapeHtml(order.status)}">${escapeHtml(order.status)}</span></td>
             <td><span class="cell-sub">${order.stockDeducted ? "Deducted" : "Pending"}</span></td>
             <td class="num"><strong>${escapeHtml(formatInr(order.total))}</strong></td>
@@ -1635,10 +1653,16 @@ async function openOrderDetail(orderId) {
   document.getElementById("orderMetaGrid").innerHTML = `
     <div><span>Customer${order.userId ? "" : " (guest, no account)"}</span><strong>${escapeHtml(order.customerName)}</strong><br>${escapeHtml(order.userEmail)}</div>
     <div><span>Phone</span><strong>${escapeHtml(order.customerPhone)}</strong></div>
-    <div><span>Payment</span>${paymentBadge(order)} <strong>${escapeHtml(paymentOf(order))}</strong><br>${
-      paymentOf(order) === "UPI"
-        ? `Check your UPI app for ${escapeHtml(formatInr(order.total))} with note ${escapeHtml(order.orderNumber)} before confirming.`
-        : `Collect ${escapeHtml(formatInr(order.total))} in cash on delivery.`}</div>
+    <div><span>Payment</span>${paymentBadge(order)} <strong>${escapeHtml(paymentOf(order))}</strong><br>${paymentStatusBadge(order)}<br>${
+      paymentOf(order) === "Razorpay"
+        ? order.paymentStatus === "paid"
+          ? `Paid online via Razorpay — ${escapeHtml(formatInr(order.total))}.`
+          : order.paymentStatus === "pending"
+            ? "Payment is pending. Do not confirm or ship until payment is complete."
+            : "Check the recorded Razorpay payment status before fulfillment."
+        : paymentOf(order) === "UPI"
+          ? `Check your UPI app for ${escapeHtml(formatInr(order.total))} with note ${escapeHtml(order.orderNumber)} before confirming.`
+          : `Collect ${escapeHtml(formatInr(order.total))} in cash on delivery.`}</div>
     <div><span>Delivery Address</span>${escapeHtml(order.customerAddress)}<br>${escapeHtml(order.customerCity)}, ${escapeHtml(order.customerState)} — ${escapeHtml(order.customerPincode)}</div>
     <div><span>Summary</span>${escapeHtml(String(order.itemsCount))} item(s) · Status: <strong>${escapeHtml(order.status)}</strong><br>Items ${escapeHtml(formatInr(Number(order.total) - (Number(order.deliveryCharge) || 0) + (Number(order.discount) || 0)))}${
       Number(order.discount) > 0 ? ` − promo <strong>${escapeHtml(order.promoCode)}</strong> ${escapeHtml(formatInr(order.discount))}` : ""} + delivery ${escapeHtml(Number(order.deliveryCharge) > 0 ? formatInr(order.deliveryCharge) : "free")}</div>
@@ -1699,12 +1723,23 @@ async function emailCustomerAboutOrder(orderId) {
   }
 }
 
+async function confirmPendingRazorpayFulfillment(order, nextStatus) {
+  if (order.paymentMethod !== "Razorpay" || order.paymentStatus !== "pending" ||
+      !["confirmed", "shipped", "delivered"].includes(nextStatus)) return true;
+  return askConfirmation(
+    "Razorpay payment pending",
+    `Payment for ${order.orderNumber} is still pending. Do not confirm or ship it until payment is complete. Continue anyway?`,
+    "Continue anyway"
+  );
+}
+
 document.getElementById("orderUpdateForm").addEventListener("submit", async event => {
   event.preventDefault();
   if (!state.selectedOrder) return;
   const orderId = state.selectedOrder.id;
   const nextStatus = document.getElementById("orderStatusSelect").value;
   const nextNotes = document.getElementById("orderNotesInput").value.trim().slice(0, 300);
+  if (!await confirmPendingRazorpayFulfillment(state.selectedOrder, nextStatus)) return;
 
   // Confirmed, shipped and delivered orders must have their stock taken out first. The database refuses
   // if there isn't enough stock left (for example, the last piece went to an order confirmed earlier).
@@ -1732,6 +1767,7 @@ document.getElementById("orderUpdateForm").addEventListener("submit", async even
 document.getElementById("deductStockBtn").addEventListener("click", async () => {
   const order = state.selectedOrder;
   if (!order || order.stockDeducted) return;
+  if (!await confirmPendingRazorpayFulfillment(order, "confirmed")) return;
   const ok = await askConfirmation(
     "Confirm order & deduct stock",
     `Mark ${order.orderNumber} as confirmed and deduct ordered quantities from inventory?`,

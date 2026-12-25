@@ -30,6 +30,7 @@ const SITE_FILES = [
   "account-pages.js",
   "account-common.js",
   "admin.js",
+  "razorpay.js",
   "admin-promotions.js",
   "admin-availability.js",
   "availability.html",
@@ -54,7 +55,9 @@ const SITE_FILES = [
   "favicon-192.png",
   "apple-touch-icon.png",
   "icon-512.png",
-  "og-image.png"
+  "og-image.png",
+  "sitemap.xml",
+  "robots.txt"
 ];
 
 if (!seoOnly) {

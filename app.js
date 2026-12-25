@@ -207,7 +207,8 @@ upiPayDialog.addEventListener("click", event => {
 });
 
 function selectedPaymentMethod() {
-  return checkoutForm.elements.paymentMethod.value === "Cash on Delivery" ? "Cash on Delivery" : "UPI";
+  const value = checkoutForm.elements.paymentMethod.value;
+  return ["Cash on Delivery", "Razorpay"].includes(value) ? value : "UPI";
 }
 
 function syncCheckoutAuthState() {
@@ -1863,17 +1864,20 @@ checkoutForm.addEventListener("submit", async event => {
   // Best-effort emails to the store and the customer (Edge Function "order-notify", via Resend).
   // The order is already saved, so a failed email never blocks it.
   let emailNotice = "";
-  try {
-    const guestKey = isGuest ? String(placed.guestKey || "") : "";
-    if (guestKey) latestGuestOrder = { id: placed.id, guestKey };
-    const { data, sessionEnded } = await notifyOrder(placed.id, guestKey, guestKey ? pushSubscriptionId : "");
-    if (data?.customerEmailed) emailNotice = isGuest
-      ? ` A confirmation email is on its way to ${guestEmail}.`
-      : " A confirmation email is on its way.";
-    else if (sessionEnded) emailNotice = " Your sign-in had expired, so no confirmation email was sent. Please sign in again.";
-  } catch {
-    // Non-blocking: the order is in the database and visible in the admin console.
+  const guestKey = isGuest ? String(placed.guestKey || "") : "";
+  if (guestKey) latestGuestOrder = { id: placed.id, guestKey };
+  async function sendPlacedOrderEmail() {
+    try {
+      const { data, sessionEnded } = await notifyOrder(placed.id, guestKey, guestKey ? pushSubscriptionId : "");
+      if (data?.customerEmailed) emailNotice = isGuest
+        ? ` A confirmation email is on its way to ${guestEmail}.`
+        : " A confirmation email is on its way.";
+      else if (sessionEnded) emailNotice = " Your sign-in had expired, so no confirmation email was sent. Please sign in again.";
+    } catch {
+      // Non-blocking: the order is in the database and visible in the admin console.
+    }
   }
+  if (placed.paymentMethod !== "Razorpay") await sendPlacedOrderEmail();
 
   // Save the address for next time, if asked. Not blocking: the order is already placed.
   if (wantsDefault && !sameAddress(customer, savedAddress) && readAddressForm(checkoutForm).address) {
@@ -1888,7 +1892,24 @@ checkoutForm.addEventListener("submit", async event => {
   checkoutForm.reset();
   cartDialog.close();
   placeOrderButton.disabled = false;
-  if (placed.paymentMethod === "UPI") {
+  if (placed.paymentMethod === "Razorpay") {
+    let paid = false;
+    try {
+      paid = await window.payRazorpay(placed.id, {
+        name: customer.name,
+        email: isGuest ? guestEmail : (currentUser?.email || ""),
+        phone: customer.phone,
+      });
+    } catch {
+      showToast(`Order ${orderNumber} is saved but payment is pending. Please complete payment to confirm it.`, true);
+      return;
+    }
+    if (paid) await sendPlacedOrderEmail();
+    showToast(paid
+      ? `Order ${orderNumber} placed and paid!${saved}${emailNotice}`
+      : `Order ${orderNumber} is saved but payment is pending. Please complete payment to confirm it.`,
+      !paid);
+  } else if (placed.paymentMethod === "UPI") {
     openUpiPay(orderNumber, total);
     showToast(`Order ${orderNumber} placed! Pay ${formatInr(total)} by UPI to complete it.${saved}${emailNotice}`);
   } else {

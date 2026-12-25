@@ -12,6 +12,7 @@
   <meta property="og:image" content="og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -509,6 +510,10 @@
             <input type="radio" name="paymentMethod" value="Cash on Delivery">
             <span><strong>Cash on Delivery</strong><span id="codOptionText">Pay in cash when your order arrives.</span></span>
           </label>
+          <label class="payment-option">
+            <input type="radio" name="paymentMethod" value="Razorpay">
+            <span><strong>Pay online</strong>Card, UPI, netbanking — secure payment by Razorpay.</span>
+          </label>
         </fieldset>
         <p class="checkout-note">Your order is saved securely in the store database and queued for delivery. For UPI, the payment details appear after you place the order.</p>
         <p class="checkout-message" id="checkoutMessage" role="alert" aria-live="polite"></p>
@@ -578,6 +583,7 @@
 
   <script src="hero-particles.js" defer></script>
   <script type="module" src="app.js"></script>
+  <script src="/razorpay.js"></script>
   <script src="theme.js" defer></script>
 </body>
 </html>
