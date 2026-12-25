@@ -1100,7 +1100,7 @@ a.benefit:hover strong { color: var(--blue-dark); }
 .info-page { min-height: 50vh; }
 .info-page[hidden] { display: none; }
 .policy-page { max-width: 760px; color: #4b4352; font-size: 14px; line-height: 1.7; }
-.policy-page h2 {
+.policy-page h1, .policy-page h2 {
   margin: 10px 0 18px;
   color: var(--ink);
   font-family: Georgia, "Times New Roman", serif;
@@ -1535,6 +1535,17 @@ a.order-item-name:hover { color: var(--blue); text-decoration: underline; }
 }
 .order-status-badge.status-delivered { background: #e8f7ee; color: var(--green); }
 .order-status-badge.status-cancelled { background: #fff1f3; color: #b42345; }
+.payment-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.payment-status-paid { background: #e8f7ee; color: #16834b; }
+.payment-status-pending { background: #fff1d6; color: #9a5600; }
 .order-progress { display: grid; grid-template-columns: repeat(4, 1fr); margin: 10px 0 12px; padding: 0; list-style: none; }
 .order-progress li {
   position: relative; display: grid; justify-items: center; gap: 5px;

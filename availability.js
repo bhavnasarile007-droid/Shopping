@@ -85,7 +85,7 @@ function show(data) {
     onCountdownEnd: () => setTimeout(refresh, 1500)
   });
   const words = MODES[data.mode] || MODES.maintenance;
-  document.title = `ShinningStones — ${words.label}`;
+  document.title = `Sternes — ${words.label}`;
   const bg = data.content?.backgroundColor;
   if (/^#[0-9a-f]{6}$/i.test(bg || "")) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
 }

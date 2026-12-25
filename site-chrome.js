@@ -65,7 +65,7 @@
 
   <header>
     <div class="header-main">
-      <a class="brand" href="${shop ? "#" : "/"}" aria-label="ShinningStones home"><img class="brand-logo" src="/logo.png" width="640" height="473" alt="ShinningStones"></a>
+      <a class="brand" href="${shop ? "#" : "/"}" aria-label="Sternes home"><img class="brand-logo" src="/logo.png" width="640" height="473" alt="Sternes"></a>
       <form class="search" action="/" method="get" role="search">
         ${ICONS.search}
         <input id="searchInput" name="q" type="search" placeholder="Search necklaces, earrings, rings..." aria-label="Search jewellery">
@@ -98,8 +98,8 @@
     return `
   <footer>
     <div class="footer-inner">
-      <a class="footer-brand" href="${shop ? "#" : "/"}" aria-label="ShinningStones home"><img class="footer-logo" src="/logo.png" width="640" height="473" alt="ShinningStones"></a>
-      <span>Little details, lots of sparkle. © <span id="year">${new Date().getFullYear()}</span> ShinningStones</span>
+      <a class="footer-brand" href="${shop ? "#" : "/"}" aria-label="Sternes home"><img class="footer-logo" src="/logo.png" width="640" height="473" alt="Sternes"></a>
+      <span>Little details, lots of sparkle. © <span id="year">${new Date().getFullYear()}</span> Sternes</span>
       <div class="footer-links">
         <a href="${toShop("featured")}">Collections</a>
         <a href="${toShop("shipping")}">Shipping &amp; COD</a>
@@ -108,9 +108,9 @@
         <a href="/privacy"${current("/privacy")}>Privacy</a>
         <a href="/terms"${current("/terms")}>Terms</a>
       </div>
-      <div class="footer-social" aria-label="ShinningStones on social media">
-        <a href="https://www.instagram.com/shinning_stones_store/" target="_blank" rel="me noopener" aria-label="ShinningStones on Instagram" title="Instagram">${ICONS.instagram}</a>
-        <a href="https://www.facebook.com/share/1Dq7gwWCbM/" target="_blank" rel="me noopener" aria-label="ShinningStones on Facebook" title="Facebook">${ICONS.facebook}</a>
+      <div class="footer-social" aria-label="Sternes on social media">
+        <a href="https://www.instagram.com/shinning_stones_store/" target="_blank" rel="me noopener" aria-label="Sternes on Instagram" title="Instagram">${ICONS.instagram}</a>
+        <a href="https://www.facebook.com/share/1Dq7gwWCbM/" target="_blank" rel="me noopener" aria-label="Sternes on Facebook" title="Facebook">${ICONS.facebook}</a>
       </div>
     </div>
   </footer>

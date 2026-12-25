@@ -1,0 +1,274 @@
+diff --git a/account-pages.js b/account-pages.js
+index e62940f..c78e489 100644
+--- a/account-pages.js
++++ b/account-pages.js
+@@ -321,6 +321,14 @@
+ 
++const RAZORPAY_METHOD_LABELS = {
++  upi: "UPI", card: "Card", netbanking: "Netbanking",
++  wallet: "Wallet", paylater: "Pay Later", emi: "EMI"
++};
++
+ function orderHtml(order, items) {
+   const isRazorpay = order.paymentMethod === "Razorpay";
++  const paidLabel = RAZORPAY_METHOD_LABELS[String(order.razorpayMethod ?? "").toLowerCase()]
++    ? `Paid · ${RAZORPAY_METHOD_LABELS[String(order.razorpayMethod).toLowerCase()]}`
++    : "Paid";
+   const paymentStatusBadge = isRazorpay && ["pending", "paid"].includes(order.paymentStatus)
+-    ? `<span class="payment-status-badge payment-status-${escapeHtml(order.paymentStatus)}">${order.paymentStatus === "paid" ? "Paid" : "Payment pending"}</span>`
++    ? `<span class="payment-status-badge payment-status-${escapeHtml(order.paymentStatus)}">${order.paymentStatus === "paid" ? escapeHtml(paidLabel) : "Payment pending"}</span>`
+     : "";
+diff --git a/admin.js b/admin.js
+index d690930..936211f 100644
+--- a/admin.js
++++ b/admin.js
+@@ -702,2 +702,16 @@
+ 
++const RAZORPAY_METHOD_LABELS = {
++  upi: "UPI", card: "Card", netbanking: "Netbanking",
++  wallet: "Wallet", paylater: "Pay Later", emi: "EMI"
++};
++
++/** How a paid Razorpay order was actually paid, e.g. "Paid · Card Visa ••1234".
++ *  Falls back to "Paid · Razorpay" for orders from before the method was recorded. */
++function razorpayPaidLabel(order) {
++  const detail = String(order.razorpayMethodDetail ?? "").trim();
++  if (detail) return `Paid · ${detail.replace(" · ", " ")}`;
++  const label = RAZORPAY_METHOD_LABELS[String(order.razorpayMethod ?? "").toLowerCase()];
++  return label ? `Paid · ${label}` : "Paid · Razorpay";
++}
++
+ function paymentStatusBadge(order) {
+@@ -707,3 +721,3 @@
+   const label = {
+-    paid: "Paid",
++    paid: paymentOf(order) === "Razorpay" ? razorpayPaidLabel(order) : "Paid",
+     pending: "Payment pending",
+@@ -713,3 +727,3 @@
+   }[status];
+-  return `<span class="payment-state-badge payment-state-${status}">${label}</span>`;
++  return `<span class="payment-state-badge payment-state-${status}">${escapeHtml(label)}</span>`;
+ }
+@@ -1658,3 +1672,3 @@
+         ? order.paymentStatus === "paid"
+-          ? `Paid online via Razorpay — ${escapeHtml(formatInr(order.total))}.`
++          ? `${escapeHtml(razorpayPaidLabel(order))} — ${escapeHtml(formatInr(order.total))}.`
+           : order.paymentStatus === "pending"
+diff --git a/supabase/functions/order-notify/index.ts b/supabase/functions/order-notify/index.ts
+index e9ab4f0..f02209e 100644
+--- a/supabase/functions/order-notify/index.ts
++++ b/supabase/functions/order-notify/index.ts
+@@ -101,2 +101,11 @@
+ 
++/** How a Razorpay payment was made, for customer wording: "UPI", "card", "netbanking", ...
++ *  Empty for orders from before the method was recorded. */
++function razorpayMethodName(order: Order): string {
++  return {
++    upi: "UPI", card: "card", netbanking: "netbanking",
++    wallet: "wallet", paylater: "pay later", emi: "EMI"
++  }[String(order.razorpayMethod ?? "").toLowerCase()] ?? "";
++}
++
+ /** The status message, adjusted for orders paid by UPI instead of cash. */
+@@ -104,7 +113,10 @@
+   if (order.paymentMethod === "Razorpay" && order.paymentStatus === "paid") {
++    const method = razorpayMethodName(order);
+     if (status === "cancelled") {
+-      return "Your Razorpay payment was completed. Please contact the store about a refund.";
++      return method
++        ? `Your payment via ${method} was completed. Please contact the store about a refund.`
++        : "Your Razorpay payment was completed. Please contact the store about a refund.";
+     }
+     if (status === "placed") {
+-      return `We've received your order, and your payment of ${inr(order.total)} is complete via Razorpay. We'll confirm it soon.`;
++      return `We've received your order, and your payment of ${inr(order.total)} is complete via ${method || "Razorpay"}. We'll confirm it soon.`;
+     }
+@@ -161,3 +173,7 @@
+   const paidByRazorpay = order.paymentMethod === "Razorpay" && order.paymentStatus === "paid";
+-  const totalLabel = paidByRazorpay ? "Paid online via Razorpay"
++  const methodName = razorpayMethodName(order);
++  const totalLabel = paidByRazorpay
++    ? methodName === "card" ? "Paid by card"
++      : methodName ? `Paid via ${methodName}`
++      : "Paid online via Razorpay"
+     : status === "cancelled" ? "Order total"
+@@ -234,2 +250,8 @@
+   const paidByRazorpay = order.paymentMethod === "Razorpay" && order.paymentStatus === "paid";
++  // e.g. "Paid via UPI — name@bank — ₹220"; detail is "UPI · name@bank" as recorded at verify time.
++  const methodName = razorpayMethodName(order);
++  const methodDetail = String(order.razorpayMethodDetail ?? "").split(" · ").slice(1).join(" · ").trim();
++  const paidLine = methodName
++    ? `Paid via ${methodName}${methodDetail ? ` — ${methodDetail}` : ""} — ${inr(order.total)}`
++    : `Paid online via Razorpay — ${inr(order.total)}`;
+   const text = [
+@@ -237,3 +259,3 @@
+       ? paidByRazorpay
+-        ? "New Sternes Razorpay order — paid online"
++        ? `New Sternes Razorpay order — paid${methodName ? ` via ${methodName}` : " online"}`
+         : `New Sternes ${order.paymentMethod === "UPI" ? "UPI" : "Cash on Delivery"} order`
+@@ -245,3 +267,3 @@
+     `Status: ${order.status}`,
+-    `Payment: ${paidByRazorpay ? `Paid online via Razorpay — ${inr(order.total)}` : order.paymentMethod}`,
++    `Payment: ${paidByRazorpay ? paidLine : order.paymentMethod}`,
+     "",
+diff --git a/supabase/functions/verify-razorpay-payment/index.ts b/supabase/functions/verify-razorpay-payment/index.ts
+new file mode 100644
+index 0000000..5ce78e7
+--- /dev/null
++++ b/supabase/functions/verify-razorpay-payment/index.ts
+@@ -0,0 +1,155 @@
++// Verifies a Razorpay checkout payment and marks the order paid.
++//
++// The storefront calls this from the Razorpay checkout handler with
++// { razorpay_order_id, razorpay_payment_id, razorpay_signature }.
++// The HMAC signature is checked against RAZORPAY_KEY_SECRET; only then is the
++// order (matched by razorpayOrderId) marked paymentStatus 'paid'.
++//
++// It also asks Razorpay how the customer actually paid (UPI / card /
++// netbanking / wallet / paylater / emi) and records it in
++// orders."razorpayMethod" + orders."razorpayMethodDetail" (e.g.
++// "Card · Visa ••1234"), so the admin console and order emails can show it.
++// If that lookup fails the order is still marked paid, with the method
++// columns left null. Only last4 is ever stored for cards, never the full
++// number or CVV.
++//
++// Secrets: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET.
++// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
++
++import { createClient } from "npm:@supabase/supabase-js@2";
++
++const ALLOWED_ORIGINS = new Set([
++  "https://sternes.app",
++  "https://www.sternes.app",
++  "http://localhost:3000",
++  "http://127.0.0.1:3000"
++]);
++
++function corsHeaders(req: Request) {
++  const origin = req.headers.get("Origin") ?? "";
++  return {
++    "Access-Control-Allow-Origin": ALLOWED_ORIGINS.has(origin) ? origin : "https://sternes.app",
++    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
++    "Access-Control-Allow-Methods": "POST, OPTIONS",
++    "Vary": "Origin"
++  };
++}
++
++function json(req: Request, status: number, body: unknown) {
++  return new Response(JSON.stringify(body), {
++    status,
++    headers: { ...corsHeaders(req), "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
++  });
++}
++
++async function hmacHex(secret: string, message: string) {
++  const key = await crypto.subtle.importKey(
++    "raw",
++    new TextEncoder().encode(secret),
++    { name: "HMAC", hash: "SHA-256" },
++    false,
++    ["sign"]
++  );
++  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
++  return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, "0")).join("");
++}
++
++function timingSafeEqual(a: string, b: string) {
++  if (a.length !== b.length) return false;
++  let diff = 0;
++  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
++  return diff === 0;
++}
++
++/** Short human detail for the payment method, e.g. "UPI · name@bank", "Card · Visa ••1234". */
++function methodDetail(payment: Record<string, any>): string | null {
++  const method = String(payment.method ?? "").toLowerCase();
++  if (!method) return null;
++  switch (method) {
++    case "upi":
++      return payment.vpa ? `UPI · ${payment.vpa}` : "UPI";
++    case "card": {
++      const network = payment.card?.network ? String(payment.card.network) : "";
++      const last4 = payment.card?.last4 ? `••${payment.card.last4}` : "";
++      const detail = [network, last4].filter(Boolean).join(" ");
++      return detail ? `Card · ${detail}` : "Card";
++    }
++    case "netbanking":
++      return payment.bank ? `Netbanking · ${payment.bank}` : "Netbanking";
++    case "wallet":
++      return payment.wallet ? `Wallet · ${payment.wallet}` : "Wallet";
++    case "paylater":
++      return "Pay Later";
++    case "emi":
++      return "EMI";
++    default:
++      return method.charAt(0).toUpperCase() + method.slice(1);
++  }
++}
++
++/** Asks Razorpay how this payment was made. Null on any failure — never blocks marking paid. */
++async function fetchPaymentMethod(paymentId: string, orderId: string) {
++  try {
++    const keyId = Deno.env.get("RAZORPAY_KEY_ID") ?? "";
++    const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET") ?? "";
++    if (!keyId || !keySecret) return null;
++    const res = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}`, {
++      headers: { "Authorization": `Basic ${btoa(`${keyId}:${keySecret}`)}` },
++      signal: AbortSignal.timeout(5000)
++    });
++    if (!res.ok) {
++      console.error(`verify-razorpay-payment: payment fetch ${res.status}`);
++      return null;
++    }
++    const payment = await res.json();
++    // Only record the method if Razorpay's record is this exact payment.
++    if (payment?.id !== paymentId || payment?.order_id !== orderId) return null;
++    const method = typeof payment.method === "string" && payment.method ? payment.method : null;
++    return method ? { razorpayMethod: method, razorpayMethodDetail: methodDetail(payment) } : null;
++  } catch (error) {
++    console.error("verify-razorpay-payment: payment fetch failed", error);
++    return null;
++  }
++}
++
++Deno.serve(async req => {
++  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(req) });
++  if (req.method !== "POST") return json(req, 405, { valid: false, error: "Use POST." });
++
++  try {
++    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = await req.json();
++    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
++      return json(req, 400, { valid: false, error: "Missing Razorpay payment fields." });
++    }
++
++    const secret = Deno.env.get("RAZORPAY_KEY_SECRET")!;
++    const expected = await hmacHex(secret, `${razorpay_order_id}|${razorpay_payment_id}`);
++    if (!timingSafeEqual(expected, String(razorpay_signature))) {
++      return json(req, 200, { valid: false });
++    }
++
++    const method = await fetchPaymentMethod(String(razorpay_payment_id), String(razorpay_order_id));
++
++    const supabase = createClient(
++      Deno.env.get("SUPABASE_URL")!,
++      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
++      { auth: { persistSession: false, autoRefreshToken: false } }
++    );
++    const paid = { paymentStatus: "paid", razorpayPaymentId: razorpay_payment_id };
++    let { error } = await supabase.from("orders")
++      .update(method ? { ...paid, ...method } : paid)
++      .eq("razorpayOrderId", razorpay_order_id);
++    if (error && method) {
++      // e.g. the razorpayMethod columns are not added yet: the payment is
++      // real, so still mark it paid without the method detail.
++      console.error("verify-razorpay-payment: update with method failed, retrying without", error);
++      ({ error } = await supabase.from("orders").update(paid).eq("razorpayOrderId", razorpay_order_id));
++    }
++    if (error) throw error;
++
++    return json(req, 200, { valid: true });
++  } catch (error) {
++    console.error("verify-razorpay-payment:", error);
++    return json(req, 400, { valid: false, error: String((error as Error)?.message || error) });
++  }
++});

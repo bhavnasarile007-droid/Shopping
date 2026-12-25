@@ -25,10 +25,10 @@ const MODES = new Set(["live", "coming_soon", "maintenance"]);
 const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
 const FALLBACK_PAGE = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0"><title>ShinningStones — Jewellery</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Sternes — Jewellery</title>
 <link rel="stylesheet" href="/availability.css"><!--SS_AVAILABILITY_DATA--></head>
 <body><div id="av-root"><div style="max-width:560px;margin:15vh auto;padding:0 24px;text-align:center;font-family:Georgia,serif;color:#282432">
-<h1 style="font-weight:400">ShinningStones</h1><p style="font-family:system-ui,sans-serif;line-height:1.6">Our jewellery store is closed for a short while. Please check back soon.</p>
+<h1 style="font-weight:400">Sternes</h1><p style="font-family:system-ui,sans-serif;line-height:1.6">Our jewellery store is closed for a short while. Please check back soon.</p>
 <p style="font-family:system-ui,sans-serif;font-size:14px"><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a></p></div></div>
 <script type="module" src="/availability.js"></script></body></html>`;
 

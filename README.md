@@ -1,4 +1,4 @@
-# ShinningStones
+# Sternes
 
 A static storefront and admin console backed entirely by Supabase. There is no Node server: host the files on Netlify, Vercel or GitHub Pages.
 
@@ -19,7 +19,7 @@ A static storefront and admin console backed entirely by Supabase. There is no N
 2. Set up order emails with [Resend](https://resend.com): create an API key, and verify your shop's domain under **Domains** so emails can go to any customer (without a verified domain, Resend only delivers to your own Resend account address). Then set the secrets and deploy the function:
 
    ```powershell
-   npx supabase secrets set --project-ref zpcjudbztnspdtpsebfk RESEND_API_KEY=re_xxx EMAIL_FROM="ShinningStones <orders@yourdomain.in>" ORDER_EMAIL_TO=bhavnasarile007@gmail.com SITE_URL=https://your-site.netlify.app
+   npx supabase secrets set --project-ref zpcjudbztnspdtpsebfk RESEND_API_KEY=re_xxx EMAIL_FROM="Sternes <orders@yourdomain.in>" ORDER_EMAIL_TO=founder@sternes.app SITE_URL=https://your-site.netlify.app
    npm run deploy:functions
    ```
 
