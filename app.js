@@ -923,7 +923,7 @@ function renderCategoryUi() {
     const img = categoryImage(c);
     return `<button class="category-card" type="button" data-category="${escapeHtml(c.slug)}">
           ${img
-            ? `<img src="${escapeHtml(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+            ? `<img src="${escapeHtml(img)}" alt="${escapeHtml(c.name)} jewellery at Sternes" loading="lazy" referrerpolicy="no-referrer">`
             : `<span class="category-card-blank" aria-hidden="true">${escapeHtml(c.name.trim().charAt(0).toUpperCase())}</span>`}
           <span class="category-card-name">${escapeHtml(c.name)}</span>
         </button>`;
