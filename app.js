@@ -1828,6 +1828,7 @@ checkoutForm.addEventListener("submit", async event => {
     return;
   }
   placeOrderButton.disabled = true;
+  if (paymentMethod === "Razorpay") window.showRazorpayLoader();
   const wantsDefault = !isGuest && document.getElementById("saveAddressCheckbox").checked;
 
   let placed;
@@ -1840,6 +1841,7 @@ checkoutForm.addEventListener("submit", async event => {
     if (appliedPromo && !isGuest) args.p_promo_code = appliedPromo.code;
     placed = unwrap(await supabase.rpc(isGuest ? "place_guest_order" : "place_order", args));
   } catch (error) {
+    if (paymentMethod === "Razorpay") window.hideRazorpayLoader();
     placeOrderButton.disabled = false;
     checkoutMessage.textContent = ["P0001", "42501"].includes(error?.code)
       ? error.message
@@ -1851,6 +1853,7 @@ checkoutForm.addEventListener("submit", async event => {
   }
   if (placed?.promoError) {
     // Nothing was saved. Drop the code so the bag shows the real total before the customer tries again.
+    if (paymentMethod === "Razorpay") window.hideRazorpayLoader();
     placeOrderButton.disabled = false;
     clearPromo(String(placed.promoError), true);
     renderCart();
@@ -1867,15 +1870,20 @@ checkoutForm.addEventListener("submit", async event => {
   const guestKey = isGuest ? String(placed.guestKey || "") : "";
   if (guestKey) latestGuestOrder = { id: placed.id, guestKey };
   async function sendPlacedOrderEmail() {
+    let emailSent = false;
     try {
       const { data, sessionEnded } = await notifyOrder(placed.id, guestKey, guestKey ? pushSubscriptionId : "");
-      if (data?.customerEmailed) emailNotice = isGuest
-        ? ` A confirmation email is on its way to ${guestEmail}.`
-        : " A confirmation email is on its way.";
+      if (data?.customerEmailed) {
+        emailSent = true;
+        emailNotice = isGuest
+          ? ` A confirmation email is on its way to ${guestEmail}.`
+          : " A confirmation email is on its way.";
+      }
       else if (sessionEnded) emailNotice = " Your sign-in had expired, so no confirmation email was sent. Please sign in again.";
     } catch {
       // Non-blocking: the order is in the database and visible in the admin console.
     }
+    return emailSent;
   }
   if (placed.paymentMethod !== "Razorpay") await sendPlacedOrderEmail();
 
@@ -1891,7 +1899,6 @@ checkoutForm.addEventListener("submit", async event => {
   renderCart();
   checkoutForm.reset();
   cartDialog.close();
-  placeOrderButton.disabled = false;
   if (placed.paymentMethod === "Razorpay") {
     let paid = false;
     try {
@@ -1900,19 +1907,31 @@ checkoutForm.addEventListener("submit", async event => {
         email: isGuest ? guestEmail : (currentUser?.email || ""),
         phone: customer.phone,
       });
-    } catch {
-      showToast(`Order ${orderNumber} is saved but payment is pending. Please complete payment to confirm it.`, true);
-      return;
+    } catch (error) {
+      console.error("Could not complete Razorpay payment:", error);
     }
-    if (paid) await sendPlacedOrderEmail();
-    showToast(paid
-      ? `Order ${orderNumber} placed and paid!${saved}${emailNotice}`
-      : `Order ${orderNumber} is saved but payment is pending. Please complete payment to confirm it.`,
-      !paid);
+    placeOrderButton.disabled = false;
+    if (paid) {
+      const emailSent = await sendPlacedOrderEmail();
+      window.showRazorpaySuccessDialog({ orderNumber, amount: total, emailSent });
+    } else {
+      window.showRazorpayPendingDialog({
+        orderNumber,
+        amount: total,
+        onRetry: () => window.payRazorpay(placed.id, {
+          name: customer.name,
+          email: isGuest ? guestEmail : (currentUser?.email || ""),
+          phone: customer.phone,
+        }),
+        onPaid: sendPlacedOrderEmail,
+      });
+    }
   } else if (placed.paymentMethod === "UPI") {
+    placeOrderButton.disabled = false;
     openUpiPay(orderNumber, total);
     showToast(`Order ${orderNumber} placed! Pay ${formatInr(total)} by UPI to complete it.${saved}${emailNotice}`);
   } else {
+    placeOrderButton.disabled = false;
     showToast(`Order ${orderNumber} placed! Pay ${formatInr(total)} by cash on delivery.${saved}${emailNotice}`);
   }
   // A good moment to offer order status pushes (once the UPI dialog is out of the way).
@@ -2750,7 +2769,17 @@ function openLinkedProduct() {
   if (linkedProductOpened) return;
   linkedProductOpened = true;
   const id = params.get("product");
-  if (id && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && products.some(p => p.id === id)) openProductDetail(id);
+  const product = products.find(p => p.id === id);
+  if (!id || !/^[a-zA-Z0-9_-]{1,128}$/.test(id) || !product) return;
+
+  const name = String(product.name || id).trim();
+  const price = Number(String(product.price ?? "").replace(/[₹,\s]/g, ""));
+  const priceText = Number.isFinite(price) && price > 0 ? ` — ${formatInr(price)}` : "";
+  const description = typeof product.description === "string" ? product.description.trim() : "";
+  document.title = `${name}${priceText} — Sternes`;
+  document.querySelector('meta[name="description"]').content =
+    `${name}${priceText}${description ? `. ${description}` : " — Shop online at Sternes."}`.slice(0, 160);
+  openProductDetail(id);
 }
 
 function loadPromotions() {

@@ -319,10 +319,18 @@ function upiHtml(order) {
     </div>`;
 }
 
+const RAZORPAY_METHOD_LABELS = {
+  upi: "UPI", card: "Card", netbanking: "Netbanking",
+  wallet: "Wallet", paylater: "Pay Later", emi: "EMI"
+};
+
 function orderHtml(order, items) {
   const isRazorpay = order.paymentMethod === "Razorpay";
+  const paidLabel = RAZORPAY_METHOD_LABELS[String(order.razorpayMethod ?? "").toLowerCase()]
+    ? `Paid · ${RAZORPAY_METHOD_LABELS[String(order.razorpayMethod).toLowerCase()]}`
+    : "Paid";
   const paymentStatusBadge = isRazorpay && ["pending", "paid"].includes(order.paymentStatus)
-    ? `<span class="payment-status-badge payment-status-${escapeHtml(order.paymentStatus)}">${order.paymentStatus === "paid" ? "Paid" : "Payment pending"}</span>`
+    ? `<span class="payment-status-badge payment-status-${escapeHtml(order.paymentStatus)}">${order.paymentStatus === "paid" ? escapeHtml(paidLabel) : "Payment pending"}</span>`
     : "";
   const canReorder = items.some(item => {
     const product = productsById.get(item.productId);
@@ -431,28 +439,60 @@ function openReviewForm(itemEl, productId) {
 }
 
 if (PAGE === "orders") {
+  async function notifyPaidRazorpayOrder(orderId) {
+    try {
+      const { data, error } = await notifyOrder(orderId);
+      if (error) console.error("Could not send the Razorpay order notification:", error);
+      return data?.customerEmailed === true;
+    } catch (error) {
+      console.error("Could not send the Razorpay order notification:", error);
+      return false;
+    }
+  }
+
+  function showPendingRazorpayOrder(order) {
+    const customer = {
+      name: order.customerName,
+      email: order.userEmail,
+      phone: order.customerPhone
+    };
+    window.showRazorpayPendingDialog({
+      orderNumber: order.orderNumber,
+      amount: order.total,
+      onRetry: () => window.payRazorpay(order.id, customer),
+      onPaid: () => notifyPaidRazorpayOrder(order.id),
+      onSuccess: () => loadOrders()
+    });
+  }
+
   ordersList.addEventListener("click", async event => {
     const payBtn = event.target.closest("[data-pay-razorpay]");
     if (payBtn) {
       const order = myOrdersById.get(payBtn.dataset.payRazorpay);
       if (!order) return;
       payBtn.disabled = true;
+      const customer = {
+        name: order.customerName,
+        email: order.userEmail,
+        phone: order.customerPhone
+      };
+      let paid = false;
       try {
-        const paid = await window.payRazorpay(order.id, {
-          name: order.customerName,
-          email: order.userEmail,
-          phone: order.customerPhone
-        });
-        if (paid) {
-          showToast("Payment received. Your order is updated.");
-          await loadOrders();
-        } else {
-          showToast("Payment was not completed. Your order is still pending.", true);
-          payBtn.disabled = false;
-        }
+        paid = await window.payRazorpay(order.id, customer);
       } catch (error) {
-        showToast("Could not complete payment. Your order is still pending.", true);
+        console.error("Could not complete Razorpay payment:", error);
+      }
+      if (paid) {
+        const emailSent = await notifyPaidRazorpayOrder(order.id);
+        window.showRazorpaySuccessDialog({
+          orderNumber: order.orderNumber,
+          amount: order.total,
+          emailSent
+        });
+        await loadOrders();
+      } else {
         payBtn.disabled = false;
+        showPendingRazorpayOrder(order);
       }
       return;
     }

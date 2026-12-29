@@ -700,18 +700,32 @@ function paymentBadge(order) {
   return `<span class="payment-badge ${className}" title="${title}">${method === "Cash on Delivery" ? "COD" : escapeHtml(method)}</span>`;
 }
 
+const RAZORPAY_METHOD_LABELS = {
+  upi: "UPI", card: "Card", netbanking: "Netbanking",
+  wallet: "Wallet", paylater: "Pay Later", emi: "EMI"
+};
+
+/** How a paid Razorpay order was actually paid, e.g. "Paid · Card Visa ••1234".
+ *  Falls back to "Paid · Razorpay" for orders from before the method was recorded. */
+function razorpayPaidLabel(order) {
+  const detail = String(order.razorpayMethodDetail ?? "").trim();
+  if (detail) return `Paid · ${detail.replace(" · ", " ")}`;
+  const label = RAZORPAY_METHOD_LABELS[String(order.razorpayMethod ?? "").toLowerCase()];
+  return label ? `Paid · ${label}` : "Paid · Razorpay";
+}
+
 function paymentStatusBadge(order) {
   const status = ["paid", "pending", "failed", "refunded"].includes(order.paymentStatus)
     ? order.paymentStatus
     : "unknown";
   const label = {
-    paid: "Paid",
+    paid: paymentOf(order) === "Razorpay" ? razorpayPaidLabel(order) : "Paid",
     pending: "Payment pending",
     failed: "Payment failed",
     refunded: "Refunded",
     unknown: "Payment status unavailable"
   }[status];
-  return `<span class="payment-state-badge payment-state-${status}">${label}</span>`;
+  return `<span class="payment-state-badge payment-state-${status}">${escapeHtml(label)}</span>`;
 }
 
 function renderOrdersTable() {
@@ -1656,7 +1670,7 @@ async function openOrderDetail(orderId) {
     <div><span>Payment</span>${paymentBadge(order)} <strong>${escapeHtml(paymentOf(order))}</strong><br>${paymentStatusBadge(order)}<br>${
       paymentOf(order) === "Razorpay"
         ? order.paymentStatus === "paid"
-          ? `Paid online via Razorpay — ${escapeHtml(formatInr(order.total))}.`
+          ? `${escapeHtml(razorpayPaidLabel(order))} — ${escapeHtml(formatInr(order.total))}.`
           : order.paymentStatus === "pending"
             ? "Payment is pending. Do not confirm or ship until payment is complete."
             : "Check the recorded Razorpay payment status before fulfillment."
