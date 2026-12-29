@@ -555,6 +555,54 @@
     .account-content { padding: 27px; }
     .account-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
     .account-header h2 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 26px; font-weight: 500; }
+    .razorpay-opening-loader {
+      position: fixed;
+      inset: 0;
+      z-index: 10000;
+      display: grid;
+      align-content: center;
+      justify-items: center;
+      gap: 12px;
+      padding: 24px;
+      background: var(--bg, var(--ss-bg, #fff));
+      color: var(--ink);
+      text-align: center;
+    }
+    .razorpay-opening-loader strong { font-size: 17px; }
+    .razorpay-opening-loader small { color: var(--muted); font-size: 13px; }
+    .razorpay-opening-spinner {
+      width: 42px;
+      height: 42px;
+      border: 4px solid var(--line);
+      border-top-color: var(--blue);
+      border-radius: 50%;
+      animation: razorpay-spin .8s linear infinite;
+    }
+    @keyframes razorpay-spin { to { transform: rotate(360deg); } }
+    .razorpay-result-dialog { width: min(460px, calc(100% - 32px)); }
+    .razorpay-result-content { display: grid; justify-items: center; gap: 13px; text-align: center; }
+    .razorpay-result-content h2 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 27px; font-weight: 500; }
+    .razorpay-success-tick {
+      width: 66px;
+      height: 66px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: #e5f5ec;
+      color: #18794e;
+      font-size: 40px;
+      font-weight: 700;
+    }
+    .razorpay-result-detail, .razorpay-result-message { margin: 0; font-size: 14px; line-height: 1.55; }
+    .razorpay-result-detail { color: var(--muted); }
+    .razorpay-result-detail strong { color: var(--ink); }
+    .razorpay-result-message { color: var(--ink); }
+    .razorpay-result-actions { width: 100%; display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 5px; }
+    .razorpay-result-actions .primary-btn,
+    .razorpay-result-actions .secondary-btn { min-height: 42px; }
+    @media (prefers-reduced-motion: reduce) {
+      .razorpay-opening-spinner { animation: none; }
+    }
     .account-subtitle { margin: 7px 0 20px; color: var(--muted); font-size: 13px; line-height: 1.5; }
     .dialog-close { width: 34px; height: 34px; border: 0; border-radius: 50%; background: #eff6fb; color: #5e5662; font-size: 21px; line-height: 1; }
     .auth-tabs { margin-bottom: 19px; padding: 4px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; border-radius: 8px; background: #eff6fb; }
@@ -1100,7 +1148,7 @@ a.benefit:hover strong { color: var(--blue-dark); }
 .info-page { min-height: 50vh; }
 .info-page[hidden] { display: none; }
 .policy-page { max-width: 760px; color: #4b4352; font-size: 14px; line-height: 1.7; }
-.policy-page h2 {
+.policy-page h1, .policy-page h2 {
   margin: 10px 0 18px;
   color: var(--ink);
   font-family: Georgia, "Times New Roman", serif;
@@ -1535,6 +1583,17 @@ a.order-item-name:hover { color: var(--blue); text-decoration: underline; }
 }
 .order-status-badge.status-delivered { background: #e8f7ee; color: var(--green); }
 .order-status-badge.status-cancelled { background: #fff1f3; color: #b42345; }
+.payment-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.payment-status-paid { background: #e8f7ee; color: #16834b; }
+.payment-status-pending { background: #fff1d6; color: #9a5600; }
 .order-progress { display: grid; grid-template-columns: repeat(4, 1fr); margin: 10px 0 12px; padding: 0; list-style: none; }
 .order-progress li {
   position: relative; display: grid; justify-items: center; gap: 5px;

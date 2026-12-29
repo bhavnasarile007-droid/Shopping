@@ -260,6 +260,7 @@ const STATUS_LABELS = {
 };
 const ordersList = document.getElementById("myOrdersList");
 let productsById = new Map();
+let myOrdersById = new Map();
 let myReviews = new Map(); // productId -> { rating, comment, status }
 let itemNames = new Map(); // productId -> name as ordered
 
@@ -318,7 +319,19 @@ function upiHtml(order) {
     </div>`;
 }
 
+const RAZORPAY_METHOD_LABELS = {
+  upi: "UPI", card: "Card", netbanking: "Netbanking",
+  wallet: "Wallet", paylater: "Pay Later", emi: "EMI"
+};
+
 function orderHtml(order, items) {
+  const isRazorpay = order.paymentMethod === "Razorpay";
+  const paidLabel = RAZORPAY_METHOD_LABELS[String(order.razorpayMethod ?? "").toLowerCase()]
+    ? `Paid · ${RAZORPAY_METHOD_LABELS[String(order.razorpayMethod).toLowerCase()]}`
+    : "Paid";
+  const paymentStatusBadge = isRazorpay && ["pending", "paid"].includes(order.paymentStatus)
+    ? `<span class="payment-status-badge payment-status-${escapeHtml(order.paymentStatus)}">${order.paymentStatus === "paid" ? escapeHtml(paidLabel) : "Payment pending"}</span>`
+    : "";
   const canReorder = items.some(item => {
     const product = productsById.get(item.productId);
     return product && Number(product.stock ?? 10) > 0;
@@ -328,6 +341,7 @@ function orderHtml(order, items) {
       <div class="my-order-head">
         <span>${escapeHtml(order.orderNumber)}</span>
         <span class="order-status-badge status-${escapeHtml(order.status)}">${escapeHtml(STATUS_LABELS[order.status] || order.status)}</span>
+        ${paymentStatusBadge}
       </div>
       ${progressHtml(order.status)}
       ${items.length
@@ -342,6 +356,9 @@ function orderHtml(order, items) {
       ${order.status === "placed" && order.paymentMethod === "UPI" ? upiHtml(order) : ""}
       <div class="my-order-actions">
         ${canReorder ? `<a class="my-order-reorder" href="/?reorder=${encodeURIComponent(order.id)}">↻ Reorder</a>` : ""}
+        ${isRazorpay && order.paymentStatus === "pending" && order.status === "placed"
+          ? `<button class="my-order-pay" type="button" data-pay-razorpay="${escapeHtml(order.id)}">Pay now</button>`
+          : ""}
         ${order.status === "placed"
           ? `<button class="my-order-cancel" type="button" data-cancel-order="${escapeHtml(order.id)}">Cancel order</button>`
           : ""}
@@ -356,6 +373,7 @@ async function loadOrders() {
   try {
     const orders = unwrap(await supabase.from("orders").select("*")
       .eq("userId", uid).order("createdAt", { ascending: false }).limit(50));
+    myOrdersById = new Map(orders.map(order => [order.id, order]));
     if (!orders.length) {
       ordersList.innerHTML = `<div class="cart-empty account-empty">
         <p>No orders yet. When you place one, you can follow it here.</p>
@@ -421,7 +439,63 @@ function openReviewForm(itemEl, productId) {
 }
 
 if (PAGE === "orders") {
+  async function notifyPaidRazorpayOrder(orderId) {
+    try {
+      const { data, error } = await notifyOrder(orderId);
+      if (error) console.error("Could not send the Razorpay order notification:", error);
+      return data?.customerEmailed === true;
+    } catch (error) {
+      console.error("Could not send the Razorpay order notification:", error);
+      return false;
+    }
+  }
+
+  function showPendingRazorpayOrder(order) {
+    const customer = {
+      name: order.customerName,
+      email: order.userEmail,
+      phone: order.customerPhone
+    };
+    window.showRazorpayPendingDialog({
+      orderNumber: order.orderNumber,
+      amount: order.total,
+      onRetry: () => window.payRazorpay(order.id, customer),
+      onPaid: () => notifyPaidRazorpayOrder(order.id),
+      onSuccess: () => loadOrders()
+    });
+  }
+
   ordersList.addEventListener("click", async event => {
+    const payBtn = event.target.closest("[data-pay-razorpay]");
+    if (payBtn) {
+      const order = myOrdersById.get(payBtn.dataset.payRazorpay);
+      if (!order) return;
+      payBtn.disabled = true;
+      const customer = {
+        name: order.customerName,
+        email: order.userEmail,
+        phone: order.customerPhone
+      };
+      let paid = false;
+      try {
+        paid = await window.payRazorpay(order.id, customer);
+      } catch (error) {
+        console.error("Could not complete Razorpay payment:", error);
+      }
+      if (paid) {
+        const emailSent = await notifyPaidRazorpayOrder(order.id);
+        window.showRazorpaySuccessDialog({
+          orderNumber: order.orderNumber,
+          amount: order.total,
+          emailSent
+        });
+        await loadOrders();
+      } else {
+        payBtn.disabled = false;
+        showPendingRazorpayOrder(order);
+      }
+      return;
+    }
     const rateBtn = event.target.closest("[data-rate]");
     if (rateBtn) {
       if (isInactive()) {

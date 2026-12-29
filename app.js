@@ -207,7 +207,8 @@ upiPayDialog.addEventListener("click", event => {
 });
 
 function selectedPaymentMethod() {
-  return checkoutForm.elements.paymentMethod.value === "Cash on Delivery" ? "Cash on Delivery" : "UPI";
+  const value = checkoutForm.elements.paymentMethod.value;
+  return ["Cash on Delivery", "Razorpay"].includes(value) ? value : "UPI";
 }
 
 function syncCheckoutAuthState() {
@@ -435,7 +436,7 @@ async function openAccountDialog() {
     accountTitle.textContent = `Hello, ${name}`;
     accountSubtitle.textContent = currentIsAdmin
       ? "Signed in with Store Administrator access."
-      : "Signed in to your ShinningStones account.";
+      : "Signed in to your Sternes account.";
     document.getElementById("signedInMessage").textContent = `Signed in as ${currentUser.email}.`;
     document.getElementById("inactiveNotice").hidden = !isAccountInactive();
     openAdminConsoleLink.hidden = !currentIsAdmin;
@@ -1302,7 +1303,7 @@ function showRoute() {
   document.querySelectorAll("[data-page]").forEach(section => {
     section.hidden = section.dataset.page !== page;
   });
-  document.title = page ? `${PAGE_TITLES[page]} — ShinningStones` : SHOP_TITLE;
+  document.title = page ? `${PAGE_TITLES[page]} — Sternes` : SHOP_TITLE;
   if (page) {
     if (page === "favourites") renderFavourites();
     window.scrollTo({ top: 0 });
@@ -1827,6 +1828,7 @@ checkoutForm.addEventListener("submit", async event => {
     return;
   }
   placeOrderButton.disabled = true;
+  if (paymentMethod === "Razorpay") window.showRazorpayLoader();
   const wantsDefault = !isGuest && document.getElementById("saveAddressCheckbox").checked;
 
   let placed;
@@ -1839,6 +1841,7 @@ checkoutForm.addEventListener("submit", async event => {
     if (appliedPromo && !isGuest) args.p_promo_code = appliedPromo.code;
     placed = unwrap(await supabase.rpc(isGuest ? "place_guest_order" : "place_order", args));
   } catch (error) {
+    if (paymentMethod === "Razorpay") window.hideRazorpayLoader();
     placeOrderButton.disabled = false;
     checkoutMessage.textContent = ["P0001", "42501"].includes(error?.code)
       ? error.message
@@ -1850,6 +1853,7 @@ checkoutForm.addEventListener("submit", async event => {
   }
   if (placed?.promoError) {
     // Nothing was saved. Drop the code so the bag shows the real total before the customer tries again.
+    if (paymentMethod === "Razorpay") window.hideRazorpayLoader();
     placeOrderButton.disabled = false;
     clearPromo(String(placed.promoError), true);
     renderCart();
@@ -1863,17 +1867,25 @@ checkoutForm.addEventListener("submit", async event => {
   // Best-effort emails to the store and the customer (Edge Function "order-notify", via Resend).
   // The order is already saved, so a failed email never blocks it.
   let emailNotice = "";
-  try {
-    const guestKey = isGuest ? String(placed.guestKey || "") : "";
-    if (guestKey) latestGuestOrder = { id: placed.id, guestKey };
-    const { data, sessionEnded } = await notifyOrder(placed.id, guestKey, guestKey ? pushSubscriptionId : "");
-    if (data?.customerEmailed) emailNotice = isGuest
-      ? ` A confirmation email is on its way to ${guestEmail}.`
-      : " A confirmation email is on its way.";
-    else if (sessionEnded) emailNotice = " Your sign-in had expired, so no confirmation email was sent. Please sign in again.";
-  } catch {
-    // Non-blocking: the order is in the database and visible in the admin console.
+  const guestKey = isGuest ? String(placed.guestKey || "") : "";
+  if (guestKey) latestGuestOrder = { id: placed.id, guestKey };
+  async function sendPlacedOrderEmail() {
+    let emailSent = false;
+    try {
+      const { data, sessionEnded } = await notifyOrder(placed.id, guestKey, guestKey ? pushSubscriptionId : "");
+      if (data?.customerEmailed) {
+        emailSent = true;
+        emailNotice = isGuest
+          ? ` A confirmation email is on its way to ${guestEmail}.`
+          : " A confirmation email is on its way.";
+      }
+      else if (sessionEnded) emailNotice = " Your sign-in had expired, so no confirmation email was sent. Please sign in again.";
+    } catch {
+      // Non-blocking: the order is in the database and visible in the admin console.
+    }
+    return emailSent;
   }
+  if (placed.paymentMethod !== "Razorpay") await sendPlacedOrderEmail();
 
   // Save the address for next time, if asked. Not blocking: the order is already placed.
   if (wantsDefault && !sameAddress(customer, savedAddress) && readAddressForm(checkoutForm).address) {
@@ -1887,11 +1899,39 @@ checkoutForm.addEventListener("submit", async event => {
   renderCart();
   checkoutForm.reset();
   cartDialog.close();
-  placeOrderButton.disabled = false;
-  if (placed.paymentMethod === "UPI") {
+  if (placed.paymentMethod === "Razorpay") {
+    let paid = false;
+    try {
+      paid = await window.payRazorpay(placed.id, {
+        name: customer.name,
+        email: isGuest ? guestEmail : (currentUser?.email || ""),
+        phone: customer.phone,
+      });
+    } catch (error) {
+      console.error("Could not complete Razorpay payment:", error);
+    }
+    placeOrderButton.disabled = false;
+    if (paid) {
+      const emailSent = await sendPlacedOrderEmail();
+      window.showRazorpaySuccessDialog({ orderNumber, amount: total, emailSent });
+    } else {
+      window.showRazorpayPendingDialog({
+        orderNumber,
+        amount: total,
+        onRetry: () => window.payRazorpay(placed.id, {
+          name: customer.name,
+          email: isGuest ? guestEmail : (currentUser?.email || ""),
+          phone: customer.phone,
+        }),
+        onPaid: sendPlacedOrderEmail,
+      });
+    }
+  } else if (placed.paymentMethod === "UPI") {
+    placeOrderButton.disabled = false;
     openUpiPay(orderNumber, total);
     showToast(`Order ${orderNumber} placed! Pay ${formatInr(total)} by UPI to complete it.${saved}${emailNotice}`);
   } else {
+    placeOrderButton.disabled = false;
     showToast(`Order ${orderNumber} placed! Pay ${formatInr(total)} by cash on delivery.${saved}${emailNotice}`);
   }
   // A good moment to offer order status pushes (once the UPI dialog is out of the way).
@@ -2138,10 +2178,79 @@ document.getElementById("closeNewPassword").addEventListener("click", () => {
 
 // ---------- Product details, photos and reviews ----------
 
+function removeProductSchema() {
+  document.getElementById("product-schema")?.remove();
+}
+
+function updateProductSchema(product) {
+  if (!product) {
+    removeProductSchema();
+    return;
+  }
+
+  const schema = { "@type": "Product" };
+  if (typeof product.name === "string" && product.name.trim()) {
+    schema.name = product.name.trim();
+  }
+
+  const photos = productPhotos(product);
+  if (photos[0]) schema.image = photos[0];
+
+  if (typeof product.description === "string" && product.description.trim()) {
+    schema.description = product.description.trim();
+  }
+
+  const priceValue = Number(String(product.price ?? "").replace(/[₹,\s]/g, ""));
+  if (product.price !== null && product.price !== undefined && Number.isFinite(priceValue)) {
+    let shareUrl = "https://sternes.app/";
+    for (const field of ["shareUrl", "shareableUrl", "url"]) {
+      const candidate = typeof product[field] === "string" ? product[field].trim() : "";
+      if (candidate) {
+        try {
+          const absolute = new URL(candidate, "https://sternes.app/");
+          if (absolute.protocol === "https:" || absolute.protocol === "http:") {
+            shareUrl = absolute.href;
+            break;
+          }
+        } catch {}
+      }
+    }
+    if (shareUrl === "https://sternes.app/" && product.id) {
+      shareUrl = `https://sternes.app/?product=${encodeURIComponent(String(product.id))}`;
+    }
+
+    const offer = {
+      "@type": "Offer",
+      "url": shareUrl,
+      "priceCurrency": "INR",
+      "price": priceValue
+    };
+    if (product.stock !== null && product.stock !== undefined && String(product.stock).trim() !== "") {
+      const stock = Number(product.stock);
+      if (Number.isFinite(stock)) {
+        offer.availability = stock > 0
+          ? "https://schema.org/InStock"
+          : "https://schema.org/OutOfStock";
+      }
+    }
+    schema.offers = offer;
+  }
+
+  let script = document.getElementById("product-schema");
+  if (!script) {
+    script = document.createElement("script");
+    script.type = "application/ld+json";
+    script.id = "product-schema";
+    document.head.appendChild(script);
+  }
+  script.textContent = JSON.stringify(schema);
+}
+
 function openProductDetail(productId) {
   const product = products.find(p => p.id === productId);
   if (!product) return;
   openProductId = productId;
+  updateProductSchema(product);
   const photos = productPhotos(product);
   const mainImg = document.getElementById("productDetailMainImg");
   mainImg.src = photos[0] || "";
@@ -2211,7 +2320,7 @@ async function loadProductReviews(product) {
               <span class="review-date">${escapeHtml(formatDateTime(r.createdAt))}</span>
             </div>
             <p>${escapeHtml(r.comment)}</p>
-            ${r.adminReply ? `<div class="review-reply"><strong>ShinningStones replied:</strong> ${escapeHtml(r.adminReply)}</div>` : ""}
+            ${r.adminReply ? `<div class="review-reply"><strong>Sternes replied:</strong> ${escapeHtml(r.adminReply)}</div>` : ""}
           </article>`).join("")
       : `<div class="cart-empty">No reviews yet. Be the first to share your thoughts!</div>`;
   } catch (error) {
@@ -2272,6 +2381,7 @@ async function renderReviewForm(product) {
 document.getElementById("closeProductDetail").addEventListener("click", () => productDetailDialog.close());
 productDetailDialog.addEventListener("close", () => {
   openProductId = null;
+  removeProductSchema();
 });
 productDetailDialog.addEventListener("click", async event => {
   if (event.target === productDetailDialog) {
@@ -2659,7 +2769,17 @@ function openLinkedProduct() {
   if (linkedProductOpened) return;
   linkedProductOpened = true;
   const id = params.get("product");
-  if (id && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && products.some(p => p.id === id)) openProductDetail(id);
+  const product = products.find(p => p.id === id);
+  if (!id || !/^[a-zA-Z0-9_-]{1,128}$/.test(id) || !product) return;
+
+  const name = String(product.name || id).trim();
+  const price = Number(String(product.price ?? "").replace(/[₹,\s]/g, ""));
+  const priceText = Number.isFinite(price) && price > 0 ? ` — ${formatInr(price)}` : "";
+  const description = typeof product.description === "string" ? product.description.trim() : "";
+  document.title = `${name}${priceText} — Sternes`;
+  document.querySelector('meta[name="description"]').content =
+    `${name}${priceText}${description ? `. ${description}` : " — Shop online at Sternes."}`.slice(0, 160);
+  openProductDetail(id);
 }
 
 function loadPromotions() {

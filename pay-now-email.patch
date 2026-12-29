@@ -1,0 +1,13 @@
+diff --git a/account-pages.js b/account-pages.js
+index 72fd2f4..3025563 100644
+--- a/account-pages.js
++++ b/account-pages.js
+@@ -452,6 +452,8 @@ if (PAGE === "orders") {
+           phone: order.customerPhone
+         });
+         if (paid) {
++          // Paid orders get their confirmation emails now (order-notify sends each once).
++          notifyOrder(order.id).catch(() => {});
+           showToast("Payment received. Your order is updated.");
+           await loadOrders();
+         } else {

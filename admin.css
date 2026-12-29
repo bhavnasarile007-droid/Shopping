@@ -488,8 +488,25 @@
 }
 .payment-upi { background: #ede7fb; color: #5b2fb0; }
 .payment-cod { background: #e8f4ec; color: #16834b; }
+.payment-razorpay { background: #e7f1ff; color: #245b9e; }
+.payment-state-badge {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 3px 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.payment-state-paid { background: #e8f4ec; color: #16834b; }
+.payment-state-pending { background: #fff1d6; color: #9a5600; }
+.payment-state-failed,
+.payment-state-refunded,
+.payment-state-unknown { background: #fff1f3; color: #b42345; }
+.admin-table tr.payment-pending-row { background: rgba(255, 193, 7, .09); }
 .order-meta-grid span.payment-upi { color: #5b2fb0; }
 .order-meta-grid span.payment-cod { color: #16834b; }
+.order-meta-grid span.payment-razorpay { color: #245b9e; }
 .order-meta-grid span.payment-badge { display: inline-block; margin: 0 4px 2px 0; font-size: 11px; text-transform: none; letter-spacing: .3px; }
 
 .table-actions {

@@ -1,4 +1,4 @@
-# ShinningStones: Project Blueprint
+# Sternes: Project Blueprint
 
 **What this document is for**
 
@@ -34,7 +34,7 @@
 
 ## 1. The store in one page
 
-**ShinningStones** is an online jewellery shop for customers in India. It has two parts:
+**Sternes** is an online jewellery shop for customers in India. It has two parts:
 
 | Part | Who uses it | Address |
 | --- | --- | --- |
