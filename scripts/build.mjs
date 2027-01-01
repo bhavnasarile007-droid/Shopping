@@ -27,6 +27,7 @@ const SITE_FILES = [
   "admin.css",
   "site-chrome.js",
   "app.js",
+  "checkout-wave.js",
   "account-pages.js",
   "account-common.js",
   "admin.js",

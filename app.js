@@ -52,6 +52,7 @@ import {
   stars,
   UPI_ID
 } from "./account-common.js";
+import { prepareCheckoutWave, transitionCheckoutWave } from "./checkout-wave.js";
 
 // The catalogue is only ever what the database returns: no demo/fallback products are shown.
 let products = [];
@@ -64,6 +65,7 @@ let pushSubscriptionId = "";       // this browser's subscription ID, once it al
 let linkedPush = { uid: "", id: "" }; // what we last linked to the signed-in account
 let latestGuestOrder = null;       // { id, guestKey } of a guest order placed on this page
 let offerPushOnUpiClose = false;
+let offerPushOnCheckoutClose = false;
 let currentProfile = null;
 let currentIsAdmin = false;
 let needsEmailVerification = false;
@@ -96,12 +98,15 @@ const cartItems = new Map(readSavedCart());
 const FAVOURITES_KEY = "jwellforyou:favourites";
 const wishlist = new Set(readSavedFavourites());
 let toastTimer;
+let toastDismissTimer;
 let searchScrollTimer;
 
 const grid = document.getElementById("productGrid");
 const searchInput = document.getElementById("searchInput");
 const cartCount = document.getElementById("cartCount");
 const toast = document.getElementById("toast");
+const toastIcon = document.getElementById("toastIcon");
+const toastMessage = document.getElementById("toastMessage");
 const cartDialog = document.getElementById("cartDialog");
 const cartLines = document.getElementById("cartLines");
 const cartTotal = document.getElementById("cartTotal");
@@ -109,6 +114,18 @@ const checkoutForm = document.getElementById("checkoutForm");
 const checkoutAuthBox = document.getElementById("checkoutAuthBox");
 const checkoutMessage = document.getElementById("checkoutMessage");
 const placeOrderButton = document.getElementById("placeOrderButton");
+const checkoutTransitionCard = document.getElementById("checkoutTransitionCard");
+const checkoutBody = document.getElementById("checkoutBody");
+const checkoutPlacing = document.getElementById("checkoutPlacing");
+const checkoutResult = document.getElementById("checkoutResult");
+const checkoutResultTitle = document.getElementById("checkoutResultTitle");
+const checkoutResultMessage = document.getElementById("checkoutResultMessage");
+const checkoutReceiptNumber = document.getElementById("checkoutReceiptNumber");
+const checkoutReceiptItems = document.getElementById("checkoutReceiptItems");
+const checkoutReceiptDiscount = document.getElementById("checkoutReceiptDiscount");
+const checkoutReceiptDiscountAmount = document.getElementById("checkoutReceiptDiscountAmount");
+const checkoutReceiptTotal = document.getElementById("checkoutReceiptTotal");
+const checkoutPendingPay = document.getElementById("checkoutPendingPay");
 const accountDialog = document.getElementById("accountDialog");
 const accountError = document.getElementById("accountError");
 const accountTitle = document.getElementById("accountTitle");
@@ -132,6 +149,113 @@ const promoApplyBtn = document.getElementById("promoApplyBtn");
 // The promo code applied in the bag: { code, label, discountType, discountValue, maxDiscount, minOrderValue }.
 // Only used to show the discount; place_order() checks the code and works out the discount again.
 let appliedPromo = null;
+let lastPlaceOrderClickEvent = null;
+let placeOrderRequestPending = false;
+let receiptEmailNotice = "";
+let activeCheckoutResult = null;
+let checkoutViewGeneration = 0;
+
+prepareCheckoutWave(placeOrderButton);
+
+function renderCheckoutResult(result) {
+  activeCheckoutResult = result;
+  if (cartDialog.open && !cartDialog.style.minHeight) {
+    cartDialog.style.minHeight = `${cartDialog.getBoundingClientRect().height}px`;
+  }
+  cartDialog.setAttribute("aria-labelledby", "checkoutResultTitle");
+  const razorpay = result.paymentMethod === "Razorpay";
+  checkoutResultTitle.textContent = result.status === "success"
+    ? (razorpay ? "Payment received" : "Order placed")
+    : result.status === "processing"
+      ? "Payment processing"
+      : "Payment pending";
+  checkoutResultMessage.textContent = result.status === "success"
+    ? (razorpay ? "Payment received. Your order is confirmed." : "Your order is placed. Payment is due on delivery.")
+    : result.status === "processing"
+      ? "Your order is saved while we complete payment securely."
+      : result.paymentMethod === "UPI"
+        ? "Your order is saved. Complete UPI payment to confirm it."
+        : "Your order is saved, but payment is still pending. You can retry from your orders.";
+  if (receiptEmailNotice) checkoutResultMessage.textContent += receiptEmailNotice;
+  checkoutReceiptNumber.textContent = `Order ${result.orderNumber}`;
+  checkoutReceiptTotal.textContent = formatInr(result.total);
+  checkoutReceiptDiscount.hidden = !(result.discount > 0);
+  checkoutReceiptDiscountAmount.textContent = `−${formatInr(result.discount)}`;
+
+  const rows = result.entries.map(({ product, quantity }) => {
+    const item = document.createElement("li");
+    const name = document.createElement("span");
+    const price = document.createElement("strong");
+    name.textContent = `${product.name} × ${quantity}`;
+    price.textContent = formatInr(product.price * quantity);
+    item.append(name, price);
+    return item;
+  });
+  checkoutReceiptItems.replaceChildren(...rows);
+  checkoutPendingPay.hidden = result.paymentMethod !== "UPI" || result.status !== "pending";
+  checkoutPendingPay.onclick = checkoutPendingPay.hidden
+    ? null
+    : () => openUpiPay(result.orderNumber, result.total);
+
+  checkoutBody.hidden = true;
+  checkoutPlacing.hidden = true;
+  checkoutResult.hidden = false;
+  placeOrderButton.disabled = false;
+  placeOrderRequestPending = false;
+}
+
+function startCheckoutPlacement(clickEvent) {
+  const generation = checkoutViewGeneration;
+  let waveReady = false;
+  let settled = false;
+  let outcome = null;
+  let transition;
+
+  function showOutcome() {
+    if (!outcome || !waveReady || settled || generation !== checkoutViewGeneration || !cartDialog.open) return;
+    settled = true;
+    checkoutForm.reset();
+    renderCart();
+    renderCheckoutResult(outcome.result);
+    cartDialog.scrollTop = 0;
+  }
+
+  transition = transitionCheckoutWave(checkoutTransitionCard, placeOrderButton, clickEvent, () => {
+    if (generation !== checkoutViewGeneration || settled || !cartDialog.open) return;
+    cartDialog.style.minHeight = `${cartDialog.getBoundingClientRect().height}px`;
+    checkoutBody.hidden = true;
+    checkoutPlacing.hidden = false;
+    checkoutResult.hidden = true;
+    cartDialog.setAttribute("aria-labelledby", "checkoutPlacingTitle");
+    cartDialog.scrollTop = 0;
+    waveReady = true;
+    showOutcome();
+  });
+
+  return {
+    confirm(result) {
+      if (generation !== checkoutViewGeneration) return;
+      activeCheckoutResult = result;
+      outcome = { type: "result", result };
+      if (settled && cartDialog.open) renderCheckoutResult(result);
+      else showOutcome();
+    },
+    fail(message, refreshCart = false) {
+      if (generation !== checkoutViewGeneration) return;
+      outcome = { type: "error", message, refreshCart };
+      settled = true;
+      transition?.skip();
+      checkoutBody.hidden = false;
+      checkoutPlacing.hidden = true;
+      checkoutResult.hidden = true;
+      cartDialog.setAttribute("aria-labelledby", "cartTitle");
+      if (refreshCart) renderCart();
+      checkoutMessage.textContent = message;
+      placeOrderButton.disabled = false;
+      placeOrderRequestPending = false;
+    }
+  };
+}
 
 function isSignedInAndVerified() {
   return Boolean(currentUser) && !needsEmailVerification;
@@ -150,13 +274,27 @@ function bringToastToFront() {
 }
 
 function showToast(message, isError = false) {
-  toast.textContent = message;
+  toastMessage.textContent = message;
+  toastIcon.textContent = isError ? "!" : "✓";
   toast.classList.toggle("toast-error", isError);
+  clearTimeout(toastTimer);
+  clearTimeout(toastDismissTimer);
   bringToastToFront();
   toast.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("show"), isError ? 6000 : 2600);
+  toastTimer = setTimeout(dismissToast, isError ? 6000 : 2600);
 }
+
+function dismissToast() {
+  toast.classList.remove("show");
+  clearTimeout(toastTimer);
+  toastDismissTimer = setTimeout(() => {
+    if (typeof toast.hidePopover === "function" && toast.matches(":popover-open")) {
+      toast.hidePopover();
+    }
+  }, 220);
+}
+
+document.getElementById("toastClose").addEventListener("click", dismissToast);
 
 function updateAccountButton() {
   const label = profileButton.querySelector(".label");
@@ -1502,7 +1640,15 @@ grid.addEventListener("click", handleProductGridClick);
 favouritesGrid.addEventListener("click", handleProductGridClick);
 
 function openCheckout() {
+  checkoutViewGeneration += 1;
+  cartDialog.style.minHeight = "";
+  cartDialog.setAttribute("aria-labelledby", "cartTitle");
   checkoutMessage.textContent = "";
+  receiptEmailNotice = "";
+  activeCheckoutResult = null;
+  checkoutBody.hidden = false;
+  checkoutPlacing.hidden = true;
+  checkoutResult.hidden = true;
   renderCart();
   if (!cartDialog.open) cartDialog.showModal();
 }
@@ -1540,8 +1686,14 @@ document.getElementById("shopNow").addEventListener("click", () => scrollToProdu
 
 document.getElementById("cartButton").addEventListener("click", openCheckout);
 document.getElementById("closeCart").addEventListener("click", () => cartDialog.close());
+document.getElementById("closeCheckoutPlacing").addEventListener("click", () => cartDialog.close());
+document.getElementById("closeCheckoutResult").addEventListener("click", () => cartDialog.close());
 cartDialog.addEventListener("close", () => {
   promoSignal("bag_closed", { hasItems: cartItems.size > 0, ordered: false });
+  if (offerPushOnCheckoutClose) {
+    offerPushOnCheckoutClose = false;
+    offerPushNotifications();
+  }
 });
 
 cartLines.addEventListener("click", event => {
@@ -1775,8 +1927,15 @@ checkoutForm.addEventListener("reset", () => {
   setTimeout(updateSaveAddressOption, 0);
 });
 
+placeOrderButton.addEventListener("click", event => {
+  lastPlaceOrderClickEvent = event;
+});
+
 checkoutForm.addEventListener("submit", async event => {
   event.preventDefault();
+  if (placeOrderRequestPending) return;
+  const clickEvent = lastPlaceOrderClickEvent;
+  lastPlaceOrderClickEvent = null;
   checkoutMessage.textContent = "";
   if (!checkoutForm.reportValidity()) return;
 
@@ -1828,6 +1987,8 @@ checkoutForm.addEventListener("submit", async event => {
     return;
   }
   placeOrderButton.disabled = true;
+  placeOrderRequestPending = true;
+  const placement = startCheckoutPlacement(clickEvent);
   if (paymentMethod === "Razorpay") window.showRazorpayLoader();
   const wantsDefault = !isGuest && document.getElementById("saveAddressCheckbox").checked;
 
@@ -1842,27 +2003,34 @@ checkoutForm.addEventListener("submit", async event => {
     placed = unwrap(await supabase.rpc(isGuest ? "place_guest_order" : "place_order", args));
   } catch (error) {
     if (paymentMethod === "Razorpay") window.hideRazorpayLoader();
-    placeOrderButton.disabled = false;
-    checkoutMessage.textContent = ["P0001", "42501"].includes(error?.code)
+    const message = ["P0001", "42501"].includes(error?.code)
       ? error.message
       : error?.code === "23514"
         ? orderCheckMessage(error)
         : "Could not save your order. Please try again.";
+    placement.fail(message);
     logDbError(error, OperationType.WRITE, isGuest ? "place_guest_order" : "place_order");
     return;
   }
   if (placed?.promoError) {
     // Nothing was saved. Drop the code so the bag shows the real total before the customer tries again.
     if (paymentMethod === "Razorpay") window.hideRazorpayLoader();
-    placeOrderButton.disabled = false;
     clearPromo(String(placed.promoError), true);
-    renderCart();
-    checkoutMessage.textContent = `${placed.promoError} The code was removed — check your total and place the order again.`;
+    placement.fail(`${placed.promoError} The code was removed — check your total and place the order again.`, true);
     return;
   }
   const orderNumber = placed.orderNumber;
   const total = Number(placed.total);
-  const saved = Number(placed.discount) > 0 ? ` You saved ${formatInr(placed.discount)}.` : "";
+  const discount = Number(placed.discount);
+  receiptEmailNotice = "";
+  placement.confirm({
+    status: paymentMethod === "Razorpay" ? "processing" : paymentMethod === "UPI" ? "pending" : "success",
+    orderNumber,
+    total,
+    discount,
+    paymentMethod,
+    entries
+  });
 
   // Best-effort emails to the store and the customer (Edge Function "order-notify", via Resend).
   // The order is already saved, so a failed email never blocks it.
@@ -1883,12 +2051,14 @@ checkoutForm.addEventListener("submit", async event => {
     } catch {
       // Non-blocking: the order is in the database and visible in the admin console.
     }
+    receiptEmailNotice = emailNotice;
+    if (activeCheckoutResult && !checkoutResult.hidden) renderCheckoutResult(activeCheckoutResult);
     return emailSent;
   }
   if (placed.paymentMethod !== "Razorpay") await sendPlacedOrderEmail();
 
   // Save the address for next time, if asked. Not blocking: the order is already placed.
-  if (wantsDefault && !sameAddress(customer, savedAddress) && readAddressForm(checkoutForm).address) {
+  if (wantsDefault && !sameAddress(customer, savedAddress) && customer.address) {
     saveDefaultAddress(customer).catch(err => logDbError(err, OperationType.WRITE, "saved_addresses"));
   }
 
@@ -1896,9 +2066,6 @@ checkoutForm.addEventListener("submit", async event => {
   cartItems.clear();
   clearPromo();
   updateCartCount();
-  renderCart();
-  checkoutForm.reset();
-  cartDialog.close();
   if (placed.paymentMethod === "Razorpay") {
     let paid = false;
     try {
@@ -1913,8 +2080,10 @@ checkoutForm.addEventListener("submit", async event => {
     placeOrderButton.disabled = false;
     if (paid) {
       const emailSent = await sendPlacedOrderEmail();
+      placement.confirm({ status: "success", orderNumber, total, discount, paymentMethod, entries });
       window.showRazorpaySuccessDialog({ orderNumber, amount: total, emailSent });
     } else {
+      placement.confirm({ status: "pending", orderNumber, total, discount, paymentMethod, entries });
       window.showRazorpayPendingDialog({
         orderNumber,
         amount: total,
@@ -1928,15 +2097,15 @@ checkoutForm.addEventListener("submit", async event => {
     }
   } else if (placed.paymentMethod === "UPI") {
     placeOrderButton.disabled = false;
-    openUpiPay(orderNumber, total);
-    showToast(`Order ${orderNumber} placed! Pay ${formatInr(total)} by UPI to complete it.${saved}${emailNotice}`);
+    placeOrderRequestPending = false;
   } else {
     placeOrderButton.disabled = false;
-    showToast(`Order ${orderNumber} placed! Pay ${formatInr(total)} by cash on delivery.${saved}${emailNotice}`);
+    placeOrderRequestPending = false;
   }
   // A good moment to offer order status pushes (once the UPI dialog is out of the way).
   if (!pushSubscriptionId) {
     if (upiPayDialog.open) offerPushOnUpiClose = true;
+    else if (cartDialog.open) offerPushOnCheckoutClose = true;
     else offerPushNotifications();
   }
 });

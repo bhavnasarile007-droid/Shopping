@@ -451,7 +451,8 @@
   </dialog>
 
   <dialog class="account-dialog checkout-dialog" id="cartDialog" aria-labelledby="cartTitle">
-    <div class="checkout-content">
+    <div class="checkout-content" id="checkoutTransitionCard">
+      <div id="checkoutBody">
       <div class="account-header">
         <div>
           <h2 id="cartTitle">Your bag</h2>
@@ -535,6 +536,30 @@
         <p class="checkout-message" id="checkoutMessage" role="alert" aria-live="polite"></p>
         <button class="primary-btn account-submit" id="placeOrderButton" type="submit">Place order</button>
       </form>
+      </div>
+      <section class="checkout-placing" id="checkoutPlacing" aria-live="polite" hidden>
+        <div class="account-header">
+          <div>
+            <h2 id="checkoutPlacingTitle">Placing your order</h2>
+            <p class="account-subtitle">Saving your order securely. Please keep this window open.</p>
+          </div>
+          <button class="dialog-close" id="closeCheckoutPlacing" type="button" aria-label="Close checkout">×</button>
+        </div>
+      </section>
+      <section class="checkout-result" id="checkoutResult" aria-live="polite" hidden>
+        <div class="account-header">
+          <div>
+            <h2 id="checkoutResultTitle"></h2>
+            <p class="account-subtitle" id="checkoutResultMessage"></p>
+          </div>
+          <button class="dialog-close" id="closeCheckoutResult" type="button" aria-label="Close order details">×</button>
+        </div>
+        <p class="checkout-receipt-number" id="checkoutReceiptNumber"></p>
+        <ul class="checkout-receipt-items" id="checkoutReceiptItems"></ul>
+        <div class="checkout-receipt-discount" id="checkoutReceiptDiscount" hidden><span>Promo savings</span><strong id="checkoutReceiptDiscountAmount"></strong></div>
+        <div class="checkout-receipt-total"><span>Total</span><strong id="checkoutReceiptTotal"></strong></div>
+        <button class="primary-btn account-submit" id="checkoutPendingPay" type="button" hidden>View UPI payment details</button>
+      </section>
     </div>
   </dialog>
 
@@ -595,9 +620,14 @@
     </div>
   </dialog>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span class="toast-icon" id="toastIcon" aria-hidden="true"></span>
+    <span class="toast-message" id="toastMessage"></span>
+    <button class="toast-close" id="toastClose" type="button" aria-label="Dismiss notification">×</button>
+  </div>
 
   <script src="hero-particles.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/distortion-wave@0.4/dist/distortion-wave.iife.min.js"></script>
   <script type="module" src="app.js"></script>
   <script src="/razorpay.js"></script>
   <script src="theme.js" defer></script>
