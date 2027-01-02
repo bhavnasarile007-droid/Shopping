@@ -5,6 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#eaf6ff">
+  <meta name="theme-color" content="#966fd6">
   <title>Sternes — Jewellery</title>
   <meta name="description" content="Sternes — everyday jewellery: necklaces, earrings, rings, bracelets, sets and anklets, with free delivery. Pay by UPI or Cash on Delivery.">
   <meta property="og:site_name" content="Sternes">
@@ -72,6 +73,7 @@
     })();
   </script>
   <link rel="canonical" href="https://sternes.app/">
+  <link rel="manifest" href="/manifest.json">
   <script>
     (function () {
       var productSlug = new URLSearchParams(window.location.search).get("product");
@@ -86,6 +88,13 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/OneSignalSDKWorker.js", { scope: "/" });
+      });
+    }
+  </script>
   <!-- OneSignal web push. The service worker is /OneSignalSDKWorker.js. -->
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script>
@@ -631,5 +640,6 @@
   <script type="module" src="app.js"></script>
   <script src="/razorpay.js"></script>
   <script src="theme.js" defer></script>
+  <script src="/pwa-install.js" defer></script>
 </body>
 </html>
