@@ -5,6 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#eaf6ff">
+  <meta name="theme-color" content="#966fd6">
   <title>Sternes — Jewellery</title>
   <meta name="description" content="Sternes — everyday jewellery: necklaces, earrings, rings, bracelets, sets and anklets, with free delivery. Pay by UPI or Cash on Delivery.">
   <meta property="og:site_name" content="Sternes">
@@ -45,8 +46,8 @@
         "email": "founder@sternes.app",
         "telephone": "+91-00000-00000",
         "sameAs": [
-          "https://www.instagram.com/shinning_stones_store/",
-          "https://www.facebook.com/share/1Dq7gwWCbM/"
+          "https://www.instagram.com/sternes.store/",
+          "https://www.facebook.com/sternes.store/"
         ]
       }
     ]
@@ -72,6 +73,7 @@
     })();
   </script>
   <link rel="canonical" href="https://sternes.app/">
+  <link rel="manifest" href="/manifest.json">
   <script>
     (function () {
       var productSlug = new URLSearchParams(window.location.search).get("product");
@@ -86,6 +88,13 @@
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/OneSignalSDKWorker.js", { scope: "/" });
+      });
+    }
+  </script>
   <!-- OneSignal web push. The service worker is /OneSignalSDKWorker.js. -->
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
   <script>
@@ -232,7 +241,7 @@
         <li>If something isn't right with your order, see our <a href="#returns">Returns &amp; Exchange</a> policy.</li>
       </ul>
       <h3>Contact</h3>
-      <p>Email: <a href="mailto:founder@sternes.app">founder@sternes.app</a><br>Phone / WhatsApp: <a href="tel:+910000000000">+91 0000000000</a><br>Instagram: <a href="https://www.instagram.com/shinning_stones_store/" target="_blank" rel="me noopener">@shinning_stones_store</a><br>Facebook: <a href="https://www.facebook.com/share/1Dq7gwWCbM/" target="_blank" rel="me noopener">Sternes</a></p>
+      <p>Email: <a href="mailto:founder@sternes.app">founder@sternes.app</a><br>Phone / WhatsApp: <a href="tel:+910000000000">+91 0000000000</a><br>Instagram: <a href="https://www.instagram.com/sternes.store/" target="_blank" rel="me noopener">@sternes.store</a><br>Facebook: <a href="https://www.facebook.com/sternes.store/" target="_blank" rel="me noopener">Sternes</a></p>
     </section>
 
     <section class="info-page policy-page" id="shippingPage" data-page="shipping" aria-labelledby="shippingTitle" hidden>
@@ -451,7 +460,8 @@
   </dialog>
 
   <dialog class="account-dialog checkout-dialog" id="cartDialog" aria-labelledby="cartTitle">
-    <div class="checkout-content">
+    <div class="checkout-content" id="checkoutTransitionCard">
+      <div id="checkoutBody">
       <div class="account-header">
         <div>
           <h2 id="cartTitle">Your bag</h2>
@@ -535,6 +545,30 @@
         <p class="checkout-message" id="checkoutMessage" role="alert" aria-live="polite"></p>
         <button class="primary-btn account-submit" id="placeOrderButton" type="submit">Place order</button>
       </form>
+      </div>
+      <section class="checkout-placing" id="checkoutPlacing" aria-live="polite" hidden>
+        <div class="account-header">
+          <div>
+            <h2 id="checkoutPlacingTitle">Placing your order</h2>
+            <p class="account-subtitle">Saving your order securely. Please keep this window open.</p>
+          </div>
+          <button class="dialog-close" id="closeCheckoutPlacing" type="button" aria-label="Close checkout">×</button>
+        </div>
+      </section>
+      <section class="checkout-result" id="checkoutResult" aria-live="polite" hidden>
+        <div class="account-header">
+          <div>
+            <h2 id="checkoutResultTitle"></h2>
+            <p class="account-subtitle" id="checkoutResultMessage"></p>
+          </div>
+          <button class="dialog-close" id="closeCheckoutResult" type="button" aria-label="Close order details">×</button>
+        </div>
+        <p class="checkout-receipt-number" id="checkoutReceiptNumber"></p>
+        <ul class="checkout-receipt-items" id="checkoutReceiptItems"></ul>
+        <div class="checkout-receipt-discount" id="checkoutReceiptDiscount" hidden><span>Promo savings</span><strong id="checkoutReceiptDiscountAmount"></strong></div>
+        <div class="checkout-receipt-total"><span>Total</span><strong id="checkoutReceiptTotal"></strong></div>
+        <button class="primary-btn account-submit" id="checkoutPendingPay" type="button" hidden>View UPI payment details</button>
+      </section>
     </div>
   </dialog>
 
@@ -595,11 +629,17 @@
     </div>
   </dialog>
 
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span class="toast-icon" id="toastIcon" aria-hidden="true"></span>
+    <span class="toast-message" id="toastMessage"></span>
+    <button class="toast-close" id="toastClose" type="button" aria-label="Dismiss notification">×</button>
+  </div>
 
   <script src="hero-particles.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/distortion-wave@0.4/dist/distortion-wave.iife.min.js"></script>
   <script type="module" src="app.js"></script>
   <script src="/razorpay.js"></script>
   <script src="theme.js" defer></script>
+  <script src="/pwa-install.js" defer></script>
 </body>
 </html>

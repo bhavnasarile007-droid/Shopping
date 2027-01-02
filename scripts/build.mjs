@@ -15,6 +15,9 @@ if (seoOnly && !process.env.SITE_URL) process.env.SITE_URL = `http://localhost:$
 
 const SITE_FILES = [
   "index.html",
+  "manifest.json",
+  "offline.html",
+  "pwa-install.js",
   "admin.html",
   "404.html",
   "privacy.html",
@@ -27,6 +30,7 @@ const SITE_FILES = [
   "admin.css",
   "site-chrome.js",
   "app.js",
+  "checkout-wave.js",
   "account-pages.js",
   "account-common.js",
   "admin.js",
@@ -55,6 +59,7 @@ const SITE_FILES = [
   "favicon-192.png",
   "apple-touch-icon.png",
   "icon-512.png",
+  "icon-maskable-512.png",
   "og-image.png",
   "sitemap.xml",
   "robots.txt"

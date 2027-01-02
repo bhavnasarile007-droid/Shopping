@@ -524,8 +524,11 @@
       right: 22px;
       bottom: 22px;
       z-index: 20;
-      max-width: calc(100vw - 44px);
-      padding: 13px 17px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      max-width: min(380px, calc(100vw - 44px));
+      padding: 12px 13px;
       border-radius: 8px;
       background: #244b66;
       color: #fff;
@@ -536,6 +539,40 @@
       transform: translateY(10px);
       transition: opacity .2s, transform .2s;
     }
+
+    .toast-icon {
+      flex: 0 0 22px;
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .18);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .toast-message { flex: 1; }
+
+    .toast-close {
+      flex: 0 0 26px;
+      width: 26px;
+      height: 26px;
+      display: grid;
+      place-items: center;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: inherit;
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
+    .toast-close:hover,
+    .toast-close:focus-visible { background: rgba(255, 255, 255, .16); }
 
     .toast.show { opacity: 1; transform: translateY(0); }
 
@@ -620,8 +657,21 @@
     .signed-in-panel { padding: 20px; border-radius: 9px; background: var(--soft-blue); }
     .signed-in-panel p { margin: 0 0 17px; color: #5c5260; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
     .sign-out-button { padding: 9px 14px; border: 1px solid #c9e2f5; border-radius: 6px; background: white; color: var(--blue); font-size: 12px; font-weight: 700; }
-    .checkout-dialog { width: min(620px, calc(100% - 32px)); }
-    .checkout-content { padding: 26px; }
+    .checkout-dialog { width: 100%; max-width: min(420px, calc(100vw - 24px)); scrollbar-gutter: stable; }
+    .checkout-content { padding: 26px; background: #fff; }
+    .checkout-placing { display: grid; gap: 16px; }
+    .checkout-placing[hidden] { display: none; }
+    .checkout-result { display: grid; gap: 16px; }
+    .checkout-result[hidden] { display: none; }
+    .checkout-receipt-discount[hidden], #checkoutPendingPay[hidden] { display: none; }
+    .checkout-receipt-number { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+    .checkout-receipt-items { margin: 0; padding: 0; display: grid; gap: 10px; list-style: none; }
+    .checkout-receipt-items li { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+    .checkout-receipt-items li span { min-width: 0; overflow-wrap: anywhere; }
+    .checkout-receipt-items li strong { flex: none; }
+    .checkout-receipt-discount { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 13px; }
+    .checkout-receipt-total { padding-top: 12px; display: flex; justify-content: space-between; border-top: 1px solid var(--line); font-size: 14px; }
+    .checkout-receipt-total strong { color: var(--ink); }
     .cart-lines { display: grid; gap: 10px; }
     .cart-line { padding: 12px 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--line); }
     .cart-line-name { color: #393441; font-size: 13px; font-weight: 650; }
@@ -708,6 +758,7 @@
       .footer-inner { flex-direction: column; text-align: center; }
       .footer-links { flex-wrap: wrap; justify-content: center; }
       .checkout-content { padding: 21px 18px; }
+      .checkout-result .account-subtitle { margin-bottom: 0; }
       .checkout-fields { grid-template-columns: 1fr; }
       .checkout-fields .full-width { grid-column: auto; }
     }
@@ -1297,6 +1348,7 @@ a.benefit:hover strong { color: var(--blue-dark); }
 [data-theme="dark"] .wish.liked { color: var(--blue); }
 [data-theme="dark"] .account-dialog::backdrop { background: rgba(0, 0, 0, .62); }
 [data-theme="dark"] .account-dialog { box-shadow: 0 24px 80px rgba(0, 0, 0, .6); }
+[data-theme="dark"] .checkout-content { background: var(--surface); }
 [data-theme="dark"] .dialog-close,
 [data-theme="dark"] .auth-tabs { background: var(--surface-2); color: var(--text); }
 [data-theme="dark"] .auth-tabs button { color: var(--text-soft); }

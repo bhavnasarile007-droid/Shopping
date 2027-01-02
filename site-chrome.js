@@ -109,8 +109,8 @@
         <a href="/terms"${current("/terms")}>Terms</a>
       </div>
       <div class="footer-social" aria-label="Sternes on social media">
-        <a href="https://www.instagram.com/shinning_stones_store/" target="_blank" rel="me noopener" aria-label="Sternes on Instagram" title="Instagram">${ICONS.instagram}</a>
-        <a href="https://www.facebook.com/share/1Dq7gwWCbM/" target="_blank" rel="me noopener" aria-label="Sternes on Facebook" title="Facebook">${ICONS.facebook}</a>
+        <a href="https://www.instagram.com/sternes.store/" target="_blank" rel="me noopener" aria-label="Sternes on Instagram" title="Instagram">${ICONS.instagram}</a>
+        <a href="https://www.facebook.com/sternes.store/" target="_blank" rel="me noopener" aria-label="Sternes on Facebook" title="Facebook">${ICONS.facebook}</a>
       </div>
     </div>
   </footer>

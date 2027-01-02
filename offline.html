@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#966fd6">
+  <title>Offline — Sternes</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Arial, sans-serif;
+      color: #333333;
+      background: #fff8eb;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      text-align: center;
+    }
+
+    main {
+      max-width: 24rem;
+      padding: 2rem;
+    }
+
+    h1 {
+      color: #966fd6;
+    }
+
+    button {
+      padding: 0.75rem 1.25rem;
+      border: 0;
+      border-radius: 0.5rem;
+      background: #d4a017;
+      color: #333333;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>You are offline</h1>
+    <p>Check your connection, then try again.</p>
+    <button type="button" onclick="window.location.reload()">Retry</button>
+  </main>
+</body>
+</html>
